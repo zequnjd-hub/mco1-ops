@@ -2561,7 +2561,7 @@ function runSyncLocked(type,lockId){
  function poll(n){
   if(!useApps)return Promise.resolve(false);
   return new Promise(function(res){
-   function next(i){if(i<n)setTimeout(function(){once(i+1)},4000);else res(false)}
+   function next(i){if(i<n)setTimeout(function(){once(i+1)},2000);else res(false)}
    function once(i){
     try{fetch(appsUrl+(appsUrl.indexOf('?')<0?'?':'&')+'action=get_reports&t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
      if(j&&j.ok!==false&&j.data&&typeof j.data==="object"&&(+j.dataAt||0)>beforeAt){try{Store.onRemote(j)}catch(e){}res(true)}else next(i)
@@ -2575,7 +2575,7 @@ function runSyncLocked(type,lockId){
   if(r.j&&r.j.ok===false&&(r.j.error==='PULL_IN_PROGRESS'||r.j.busy===true)){var bm=pullBusyMsg();synSet(type,'info',bm,false);toast(bm,2200);return null}/* v14: backend concurrency lock */
   if(r.j&&r.j.ok===false&&r.j.error){synSet(type,'err',B('后端返回错误：','Backend error: ')+String(r.j.error).slice(0,120),false);return null}
   synSet(type,'run',B('正在后台拉取最新数据（约 30–90 秒自动刷新）…','Fetching the latest data in the background (auto-refreshes in ~30–90 s)…'),true);
-  return poll(36);
+  return poll(72);
  }).then(function(got){
   if(got===null||got===undefined)return;
   if(got)synSet(type,'ok',B('✔ 已更新最新数据 ','✔ Latest data updated ')+nyParts().hm,false);
@@ -2645,6 +2645,8 @@ function noonCalc(){
  var r={mode:mode,ppo:ppo,now:now,pos:pos,sum:Math.round(sum*100)/100,force:force,pend:pend,na:force||pend,M:M,OB:anyOB?tOB:null,IB:tIB,INV:tINV,SUP:tIB+tINV,H:H,R:R,K:K,B:eff('noon.remain.pack'),C:eff('noon.remain.ship')};
  r.risk=pend?'pend':riskOf(r.sum,force);return r;
 }
+/* T-101: 总览 亏损时间 = 总亏损时长 = sum of the negative department 总盈余/亏损 (person-hours S); a surplus dept does not offset a deficit dept */
+function totalDeficitH(c){if(!c||c.na)return null;var t=0,ok=true;POS.forEach(function(p){var x=c.pos[p];if(!x||x.S==null)ok=false;else if(x.S<0)t+=Number(x.S.toFixed(1))});return ok?Math.round(t*10)/10:null}
 function sw(v){return v>=0?'盈余':'亏损'}
 function noonAuto(){
  var c=noonCalc(),lines=[],par=[];
@@ -2819,7 +2821,7 @@ function viewOverview(){
    +'<div class="rpt-kps">'+kp(B('完成单量','Done orders'),f0(d.M),['day.M'],null,['report'])+kp(B('完成件量','Done pieces'),f0(d.P),['day.P'],null,['report'])
    +kp(B('实到 / 应到','Present / due'),f0(d.present)+' / '+f0(d.due),['day.present','day.due'],null,['report'])+kp(B('总工时','Hours'),isNum(d.hours)?f2(d.hours)+'h':'-',['day.hours'],null,['report'])
    +kp(B('单效','Orders/h'),f2(d.ue),['day.M','day.hours'],null,['report'])+kp(B('件效','Pieces/h'),f2(d.pe),['day.P','day.hours'],null,['report'])+'</div></section>';
-  h+='<section class="rpt-card"><div class="rpt-ch rpt-go"'+goAttr(['noon','sum'])+'><h3>'+B('白班风险评估','Day risk assessment')+'</h3>'+rbadge(rc.risk)+'<span class="rpt-meta">'+B('合计 ','Total ')+(rc.na?'-':signed(rc.sum))+'</span></div>'
+  h+='<section class="rpt-card"><div class="rpt-ch rpt-go"'+goAttr(['noon','sum'])+'><h3>'+B('白班风险评估','Day risk assessment')+'</h3>'+rbadge(rc.risk)+'<span class="rpt-meta">'+B('总亏损时长 ','Total deficit ')+(function(){var td=totalDeficitH(rc);return td==null?'-':signed(td)})()+'</span></div>'
    +'<div class="rpt-meta" style="margin:0 0 4px">'+B('现场总人数 ','On site ')+'<b>'+f0(rc.M)+'</b> = OB '+f0(rc.OB)+' + IB '+f0(rc.IB)+' + INV '+f0(rc.INV)+'</div>'
    +'<div class="rpt-ovr">'+POS.map(function(p){
     var x=rc.pos[p],lv=lvOf(x),cls=x.pend?'pos-pend':x.S==null?'pos-loss':(x.S>=0?'pos-surplus':'pos-loss');
