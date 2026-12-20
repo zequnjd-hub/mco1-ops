@@ -261,6 +261,8 @@ body.rpt-on{padding-bottom:30px}
 .rpt-r-high{background:var(--rdl);color:var(--rd);border-color:var(--rdb)}
 .rpt-kps{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:8px 0}
 .rpt-kp{position:relative;border:1px solid var(--bd);border-radius:8px;padding:8px 10px;background:#fff}
+.rpt-go{cursor:pointer}.rpt-go:hover{box-shadow:0 0 0 2px rgba(37,99,235,.18)}.rpt-go:focus-visible{outline:2px solid var(--pr);outline-offset:2px}
+.rpt-ch.rpt-go h3:after{content:' →';color:var(--mu);font-weight:400}
 .rpt-kp .l{display:block;font-size:12px;color:var(--mu);font-weight:600}
 .rpt-kp b{display:block;font-size:22px;line-height:1.25;font-variant-numeric:tabular-nums}
 .rpt-kp i{display:block;font-style:normal;font-size:11px;color:var(--mu)}
@@ -1602,6 +1604,7 @@ function refreshCloud(silent,noPush){
 }
 function updateSyncUI(){
  if(document.body.classList.contains('rpt-on')){
+  if(window.__rptSyncPill){window.__rptSyncPill();return}
   var rc=window.MCO1_SYNC_CONFIG&&/^https?:\/\//i.test(String(window.MCO1_SYNC_CONFIG.appsScriptUrl||'').trim());
   var rp=$('#syncPill');rp.className='pill '+(rc?'ok':'local');
   rp.textContent=lang==='en'?(rc?'☁️ Reports cloud synced':'💾 Reports: local mode'):(rc?'☁️ 报表云端已同步':'💾 报表: 本地模式');
@@ -1987,7 +1990,17 @@ var SCHEDULE=['08:00','10:00','12:00','14:00'];
 
 /* ---------- one-click sync config (fill in once the backend is ready) ---------- */
 window.MCO1_SYNC_CONFIG=window.MCO1_SYNC_CONFIG||{webhookUrl:'',appsScriptUrl:''};
-function syncCfg(){var c=window.MCO1_SYNC_CONFIG;return (c&&typeof c==='object')?c:{webhookUrl:'',appsScriptUrl:''}}
+/* effective config: hard-coded defaults (window.MCO1_SYNC_CONFIG) overridden by what the user saved in the modal (localStorage rpt.syncCfg) */
+function syncCfg(){
+ var c=window.MCO1_SYNC_CONFIG,o={webhookUrl:'',appsScriptUrl:''};
+ if(c&&typeof c==='object'){o.webhookUrl=String(c.webhookUrl||'').trim();o.appsScriptUrl=String(c.appsScriptUrl||'').trim()}
+ var l=lsG('rpt.syncCfg',null);
+ if(l&&typeof l==='object'){
+  if(l.off){o.webhookUrl='';o.appsScriptUrl=''}
+  else{if(typeof l.appsScriptUrl==='string'&&l.appsScriptUrl.trim())o.appsScriptUrl=l.appsScriptUrl.trim();if(typeof l.webhookUrl==='string'&&l.webhookUrl.trim())o.webhookUrl=l.webhookUrl.trim()}
+ }
+ return o;
+}
 /* ---------- defaults (12/19 sample, NO real names) ---------- */
 var DEF_DATA={v:1,date:'2026-12-19',shift:'day',asof:'2026-12-19T12:00:00-05:00',source:'WMS实时看板+OBP（示例数据）',
  day_report:{G:13701,I:19487,J:24945,L:19479,M:15331,P:17471,att:{due:42,present:37},hours:304.27,pre_fail:0,unwave:0,asof:'2026-12-19T19:05:00-05:00',source:'WMS+OB表（示例）'},
@@ -2013,7 +2026,7 @@ function deepMerge(a,b){if(b==null||typeof b!=='object'||Array.isArray(b))return
      saveShared  -> POST action=save_overrides    body = shared.fields (+log)  (fire-and-forget after local write)
      saveData    -> POST action=save_report       (used by the AI assistant / the generate button webhook)
    Everything else in this file only calls Store.*  -> no other code changes needed. */
-var K={data:'rpt.data',shared:'rpt.shared',lead:'rpt.lead',hook:'rpt.webhook',zone:'rpt.zone',view:'rpt.view',viewAt:'rpt.viewAt',shift:'rpt.shift',slot:'rpt.slot',lastGen:'rpt.lastGen'};
+var K={data:'rpt.data',shared:'rpt.shared',lead:'rpt.lead',hook:'rpt.webhook',zone:'rpt.zone',view:'rpt.view',viewAt:'rpt.viewAt',shift:'rpt.shift',slot:'rpt.slot',lastGen:'rpt.lastGen',dataAt:'rpt.dataAt',syncCfg:'rpt.syncCfg'};
 var OPENN_CUT=Date.parse('2026-12-19T22:18:00-05:00');
 function normShared(s){if(!s||typeof s!=='object'||typeof s.fields!=='object'||!s.fields)s={fields:{}};if(!Array.isArray(s.log))s.log=[];s.rev=+s.rev||0;
  /* v5: 9PM adjustments made on the old sample snapshot must not override the real 12/19 data */
@@ -2035,12 +2048,62 @@ function migrate(d){
  if(d.noon&&typeof d.noon==='object'&&(!d.noon.support||typeof d.noon.support!=='object'))d.noon.support=clone(def.noon.support);
  return d;
 }
+/* ---- cloud sync (Apps Script Web App). Local write ALWAYS happens first; network failures never throw and never lose local data. ---- */
+var SS={state:'local',last:0,err:'',pulling:null,dirtyS:false,dirtyD:false,tS:null,tD:null,timer:null};
+function cloudUrl(){var u=String(syncCfg().appsScriptUrl||'').trim();return isHttpUrl(u)?u:''}
+function cloudOn(){return !!cloudUrl()}
+function cloudNote(){if(window.__rptSyncPill)try{window.__rptSyncPill()}catch(e){}}
+function cloudOk(){SS.state='ok';SS.err='';SS.last=Date.now();cloudNote()}
+function cloudErr(e){SS.state='err';SS.err=String(e&&e.message||e||'error').slice(0,160);cloudNote()}
+function fetchJson(url,opt,ms){
+ return new Promise(function(res,rej){
+  var ac=typeof AbortController!=='undefined'?new AbortController():null,to=setTimeout(function(){if(ac)ac.abort();rej(new Error('timeout'))},ms||15000);
+  try{
+   opt=opt||{};if(ac)opt.signal=ac.signal;
+   fetch(url,opt).then(function(r){return r.text()}).then(function(t){clearTimeout(to);var j=null;try{j=JSON.parse(t)}catch(e){}if(!j||typeof j!=='object')rej(new Error('bad response'));else res(j)},function(e){clearTimeout(to);rej(e)});
+  }catch(e){clearTimeout(to);rej(e)}
+ });
+}
+function cloudPost(action,payload){
+ var u=cloudUrl();if(!u)return Promise.resolve(null);
+ payload.action=action;
+ return fetchJson(u+(u.indexOf('?')<0?'?':'&')+'action='+action,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify(payload)},20000)
+  .then(function(j){if(j.ok===false)throw new Error(j.error||'server error');cloudOk();return j});
+}
+function flushShared(){
+ SS.tS=null;if(!cloudOn()||!SS.dirtyS)return Promise.resolve(null);
+ var sh=lsG(K.shared,null)||{fields:{},log:[],rev:0};SS.dirtyS=false;
+ return cloudPost('save_overrides',{fields:sh.fields||{},log:sh.log||[],rev:sh.rev||0,by:leadName(),at:Date.now()}).catch(function(e){SS.dirtyS=true;cloudErr(e);return null});
+}
+function flushData(){
+ SS.tD=null;if(!cloudOn()||!SS.dirtyD)return Promise.resolve(null);
+ var d=lsG(K.data,null);if(!d)return Promise.resolve(null);SS.dirtyD=false;
+ return cloudPost('save_report',{data:d,updatedAt:+lsG(K.dataAt,0)||Date.now(),by:leadName()}).catch(function(e){SS.dirtyD=true;cloudErr(e);return null});
+}
 var Store={
  loadData:function(){var d=lsG(K.data,null);return migrate(d&&typeof d==='object'?d:clone(DEF_DATA))},
- saveData:function(d){lsS(K.data,d)/* PHASE2: POST save_report */},
+ saveData:function(d){
+  lsS(K.data,d);lsS(K.dataAt,Date.now());
+  if(cloudOn()){SS.dirtyD=true;clearTimeout(SS.tD);SS.tD=setTimeout(flushData,400)}
+ },
  loadShared:function(){return normShared(lsG(K.shared,null))},
- saveShared:function(s){lsS(K.shared,s)/* PHASE2: POST save_overrides (changed fields only) */},
- pull:function(){return Promise.resolve(null)/* PHASE2: fetch remote {data,shared}; caller merges */}
+ saveShared:function(s){
+  lsS(K.shared,s);
+  if(cloudOn()){SS.dirtyS=true;clearTimeout(SS.tS);SS.tS=setTimeout(flushShared,400)}
+ },
+ /* GET ?action=get_reports -> {ok,data,shared,dataAt}; merges via Store.onRemote (assigned once state exists). Never throws / rejects. */
+ pull:function(){
+  var u=cloudUrl();if(!u)return Promise.resolve(null);
+  if(SS.pulling)return SS.pulling;
+  var p=fetchJson(u+(u.indexOf('?')<0?'?':'&')+'action=get_reports&t='+Date.now(),{method:'GET',cache:'no-store'},15000).then(function(j){
+   if(j.ok===false)throw new Error(j.error||'server error');
+   var ch=false;try{ch=Store.onRemote?!!Store.onRemote(j):false}catch(e){}
+   cloudOk();
+   if(SS.dirtyS)flushShared();if(SS.dirtyD)flushData();
+   return {ok:true,changed:ch};
+  }).catch(function(e){cloudErr(e);return {ok:false,error:String(e&&e.message||e)}}).then(function(r){SS.pulling=null;return r});
+  SS.pulling=p;return p;
+ }
 };
 function mergeShared(a,b){
  var o=normShared(clone(a));b=normShared(b);
@@ -2464,9 +2527,10 @@ function ageInfo(asof){
  if(m<0||!same)return {cls:'',txt:hm+(same?'':' ('+tsDate(asof)+' '+B('非今日','not today')+')'),m:m,stale:false};
  return {cls:m<=30?'g':(m<=60?'a':'r'),txt:hm+' · '+B(m+' 分钟前',m+' min ago'),m:m,stale:m>60};
 }
-function kp(label,val,keys,sub){
+function goAttr(go){return go?' data-act="ov" data-v="'+go[0]+'" data-s="'+(go[1]||'')+'" data-slot="'+(go[2]||'')+'" role="button" tabindex="0"':''}
+function kp(label,val,keys,sub,go){
  var adj=(keys||[]).some(isAdj);
- return '<div class="rpt-kp'+(adj?' adj':'')+'"><span class="l">'+esc(label)+'</span><b>'+esc(val)+'</b>'+(sub?'<i>'+esc(sub)+'</i>':'')+'</div>';
+ return '<div class="rpt-kp'+(adj?' adj':'')+(go?' rpt-go':'')+'"'+goAttr(go)+'><span class="l">'+esc(label)+'</span><b>'+esc(val)+'</b>'+(sub?'<i>'+esc(sub)+'</i>':'')+'</div>';
 }
 function signed(v){return isNum(v)?(v>=0?'+':'−')+Math.abs(v).toFixed(1)+'h':'—'}
 function genHtml(){
@@ -2495,7 +2559,7 @@ function posCards(c){
  return '<div class="rpt-pos3">'+POS.map(function(p){
   var x=c.pos[p],lv=x.S==null?'high':(x.S>=0?'low':(x.S>=-8?'mid':'high'));
   var cls=x.S==null?'pos-loss':(x.S>=0?'pos-surplus':'pos-loss');
-  return '<div class="rpt-pos '+lv+' '+cls+'"><h4><span>'+PN[p]+'</span><span>'+(x.S==null?'—':(x.S>=0?'● ':'▲ ')+(x.S>=0?B('盈余','surplus'):B('亏损','deficit')))+'</span></h4>'
+  return '<div class="rpt-pos rpt-go '+lv+' '+cls+'"'+goAttr(['noon',p])+'><h4><span>'+PN[p]+'</span><span>'+(x.S==null?'—':(x.S>=0?'● ':'▲ ')+(x.S>=0?B('盈余','surplus'):B('亏损','deficit')))+'</span></h4>'
   +'<div class="v">'+(x.S==null?'—':signed(x.S))+'</div>'
   +'<div class="s">'+B(x.n+' 人 · 剩余 '+f0(x.rem)+' 单',x.n+' ppl · '+f0(x.rem)+' orders left')+(x.fin!=null?' · '+B('预计 ','ETA ')+min2hm(x.fin):'')+'</div>'
   +'<div class="s">OB '+x.ob+' + IB '+x.ib+' + INV '+x.inv+'</div>'
@@ -2510,26 +2574,27 @@ function strip(){
  var slots=SCHEDULE.map(function(s){var c=(sameDay&&aMin!=null&&hm2min(s)<=aMin)?'done':(s===next?'next':'');return '<span class="'+c+'">'+s+'</span>'}).join('');
  var ai=ageInfo(data.asof);
  return '<div class="rs-t">🤖 '+B('每 2 小时自动评估：','Auto-assessment every 2 hours: ')+SCHEDULE.join(' / ')+'<span class="rpt-slots">'+slots+'</span><span class="rpt-tag">'+B('计划 · 模拟','plan · simulated')+'</span></div>'
- +'<div>'+B('最近更新：','Last update: ')+'<b>'+aHM+'</b>'+(sameDay&&ai.m!=null&&ai.m>=0?' ('+B(ai.m+' 分钟前',ai.m+' min ago')+')':'')+' · '+B('下次评估：','Next: ')+'<b>'+nextTxt+'</b> <span class="muted">'+B('（纽约时间）','(New York time)')+'</span></div>'
+ +'<div>'+B('最近更新：','Last update: ')+'<b>'+aHM+'</b>'+(sameDay&&ai.m!=null&&ai.m>=0?' ('+B(ai.m+' 分钟前',ai.m+' min ago')+')':'')+' · '+B('下次评估：','Next: ')+'<b>'+nextTxt+'</b> <span class="muted">'+B('（纽约时间）','(New York time)')+'</span>'+(cloudOn()?' <button class="rpt-btn" data-act="pull" style="min-height:28px;padding:2px 10px;margin-left:6px">🔄 '+B('刷新','Refresh')+'</button>':'')+'</div>'
  +'<div class="rpt-genmsg '+gen.kind+'" id="rptGenMsg" aria-live="polite">'+esc(gen.msg||'')+'</div>';
 }
 function renderStrip(){var el=$('#rptStrip');if(el)el.innerHTML=strip()}
 function viewOverview(){
- var c=noonCalc(),d=dayCalc(),n=nightCalc(),o=openCalc(daySlot()),tg=target();
+ var c=noonCalc(),d=dayCalc(),n=nightCalc(),o=openCalc(daySlot()),tg=target(),on_=openNightCalc();
  var h='<div class="rpt-ovtop">'+genHtml()+'<button class="rpt-now" data-act="goto" data-v="'+tg.v+'">'+B('现在该复制：','Copy now: ')+esc(reportTitle('overview'))+' →</button></div>';
- h+='<section class="rpt-card"><div class="rpt-ch"><h3>'+B('当班风险（风险评估）','Current risk (risk assessment)')+'</h3>'+rbadge(c.risk)+'<span class="rpt-meta">'+B('三岗位合计 ','3 positions total ')+(c.force?'—':signed(c.sum))+' · '+B('阈值 ≥ ','thresholds ≥ ')+eff('cfg.lowMin')+'h / '+eff('cfg.midMin')+'h</span></div>'
+ h+='<section class="rpt-card"><div class="rpt-ch rpt-go"'+goAttr(['noon','sum'])+'><h3>'+B('当班风险（风险评估）','Current risk (risk assessment)')+'</h3>'+rbadge(c.risk)+'<span class="rpt-meta">'+B('三岗位合计 ','3 positions total ')+(c.force?'—':signed(c.sum))+' · '+B('阈值 ≥ ','thresholds ≥ ')+eff('cfg.lowMin')+'h / '+eff('cfg.midMin')+'h</span></div>'
   +supSummary(c)+posCards(c)+'<div class="hint">'+B('数据 ','Data ')+esc(reportAsof('noon').source||'')+' · '+B('更新 ','updated ')+ageInfo(reportAsof('noon').asof).txt+'</div></section>';
  var dayBlock='<div class="rpt-sec">'+B('白班 KPI','Day KPI')+'</div><div class="rpt-kps big">'
-  +kp(B('开班单量 G','Opening G'),f0(d.G),['day.G'])+kp(B('进单量 I','Inbound I'),f0(d.I),['day.I'])+kp(B('已交接 L','Handed L'),d.L==null?'—':f0(d.L),['day.L'])+kp(B('完成 M / P','Done M / P'),f0(d.M)+' / '+f0(d.P),['day.M','day.P'])
-  +kp('SLA',d.sla==null?'—':pct2(d.sla),['day.L','day.I'])+kp(B('结单比例','Close ratio'),pct2(d.close),['day.I','day.G'])+kp(B('单效','Orders/h'),f2(d.ue),['day.M','day.hours'])+kp(B('件效','Pieces/h'),f2(d.pe),['day.P','day.hours'])+'</div>';
+  +kp(B('开班单量 G','Opening G'),f0(d.G),['day.G'],null,['day'])+kp(B('进单量 I','Inbound I'),f0(d.I),['day.I'],null,['day'])+kp(B('已交接 L','Handed L'),d.L==null?'—':f0(d.L),['day.L'],null,['day'])+kp(B('完成 M / P','Done M / P'),f0(d.M)+' / '+f0(d.P),['day.M','day.P'],null,['day'])
+  +kp('SLA',d.sla==null?'—':pct2(d.sla),['day.L','day.I'],null,['day'])+kp(B('结单比例','Close ratio'),pct2(d.close),['day.I','day.G'],null,['day'])+kp(B('单效','Orders/h'),f2(d.ue),['day.M','day.hours'],null,['day'])+kp(B('件效','Pieces/h'),f2(d.pe),['day.P','day.hours'],null,['day'])+'</div>';
  var nightBlock='<div class="rpt-sec">'+B('夜班 KPI','Night KPI')+'</div><div class="rpt-kps big">'
-  +kp(B('完成单量','Done orders'),f0(n.N),['night.N'])+kp(B('完成件量','Done pieces'),f0(n.pieces),['night.pieces'])+kp('UPH',f2(n.uph),['night.pieces','night.hours'])+kp('PPH',f2(n.pph),['night.N','night.hours'])+'</div>';
+  +kp(B('完成单量','Done orders'),f0(n.N),['night.N'],null,['night'])+kp(B('完成件量','Done pieces'),f0(n.pieces),['night.pieces'],null,['night'])+kp('UPH',f2(n.uph),['night.pieces','night.hours'],null,['night'])+kp('PPH',f2(n.pph),['night.N','night.hours'],null,['night'])+'</div>';
  h+=shift==='night'?nightBlock+dayBlock:dayBlock+nightBlock;
  h+='<div class="rpt-sec">'+B('出勤与开班预测','Attendance & forecast')+'</div><div class="rpt-kps big">'
-  +kp(B('白班出勤','Day attendance'),f0(d.present)+' / '+f0(d.due),['day.present','day.due'],B('实到 / 应到','present / due'))
-  +kp(B('开班出勤 '+o.slot,'Open '+o.slot),f0(o.present)+' / '+f0(o.due),['open.'+o.slot+'.present','open.'+o.slot+'.due'],'Lyneer '+f0(eff('open.'+o.slot+'.abs.Lyneer'))+' · WFE '+f0(eff('open.'+o.slot+'.abs.WFE'))+' · GS '+f0(eff('open.'+o.slot+'.abs.GS')))
-  +kp(B('预计白班件数','Forecast day pcs'),f0(o.pieces),['open.'+o.slot+'.k','open.'+o.slot+'.G','open.'+o.slot+'.N','open.'+o.slot+'.ppo'],rbadgeText(o.risk)+(o.risk==='low'?'':' · '+f0(o.hours)+'h'))
-  +kp(B('夜班预计完成','Night forecast'),f0(openNightCalc().z),['openN.present','openN.avg'],B('件','pcs'))+'</div>';
+  +kp(B('白班出勤','Day attendance'),f0(d.present)+' / '+f0(d.due),['day.present','day.due'],B('实到 / 应到','present / due'),['day'])
+  +kp(B('开班出勤 '+o.slot,'Open '+o.slot),f0(o.present)+' / '+f0(o.due),['open.'+o.slot+'.present','open.'+o.slot+'.due'],'Lyneer '+f0(eff('open.'+o.slot+'.abs.Lyneer'))+' · WFE '+f0(eff('open.'+o.slot+'.abs.WFE'))+' · GS '+f0(eff('open.'+o.slot+'.abs.GS')),['open','',o.slot])
+  +kp(B('预计白班件数','Forecast day pcs'),f0(o.pieces),['open.'+o.slot+'.k','open.'+o.slot+'.G','open.'+o.slot+'.N','open.'+o.slot+'.ppo'],rbadgeText(o.risk)+(o.risk==='low'?'':' · '+f0(o.hours)+'h'),['open','',o.slot])
+  +kp(B('夜班出勤 9PM','Night attendance 9PM'),f0(on_.present)+' / '+f0(on_.due),['openN.present','openN.due'],B('实到 / 应到','present / due')+(on_.abs>0?' · '+B('缺勤 ','absent ')+f0(on_.abs):''),['open','','9PM'])
+  +kp(B('夜班预计完成','Night forecast'),f0(on_.z),['openN.present','openN.avg'],B('件','pcs'),['open','','9PM'])+'</div>';
  h+='<div class="hint" style="margin-top:8px">'+B('06:05 缓存：','06:05 cache: ')+'G '+f0(dd('open.cache.dashboard_init_G',o.G))+' · '+B('夜班 N ','night N ')+f0(dd('open.cache.night_orders_N',o.N))+' · E '+f0(dd('open.cache.tt_forecast_E',0))+' · k '+(+eff('open.'+o.slot+'.k').toFixed(2))+'</div>';
  return h;
 }
@@ -2601,10 +2666,10 @@ function sumKeys(){return ['noon.eff','noon.now','cfg.lowMin','cfg.midMin','noon
 function dsub(c){
  var h='<div class="rpt-dsub" role="tablist" aria-label="'+B('风险评估子页','Risk sub-pages')+'">';
  var sOn=nsub==='sum',sAdj=sumKeys().some(isAdj);
- h+='<button class="rpt-dp'+(sOn?' on':'')+'" role="tab" aria-selected="'+sOn+'" data-act="nsub" data-s="sum"><span class="t"><i class="dt lv-'+c.risk+'"></i><b>'+B('汇总','Summary')+'</b>'+(sAdj?'<em class="am" title="'+B('有人工调整','manually adjusted')+'">✎</em>':'')+'</span><small>'+(c.force?'—':B('合计 ','Σ ')+signed(c.sum))+'</small></button>';
+ h+='<button class="rpt-dp'+(sOn?' on':'')+'" role="tab" aria-selected="'+sOn+'" data-act="nsub" data-s="sum"><span class="t"><i class="dt lv-'+c.risk+'"></i>'+(sAdj?'<em class="am" title="'+B('有人工调整','manually adjusted')+'">✎</em>':'')+'<b>'+B('汇总','Summary')+'</b></span><small>'+(c.force?'—':B('合计 ','Σ ')+signed(c.sum))+'</small></button>';
  POS.forEach(function(p){
   var x=c.pos[p],on=nsub===p,ad=deptKeys(p).some(isAdj);
-  h+='<button class="rpt-dp'+(on?' on':'')+'" role="tab" aria-selected="'+on+'" data-act="nsub" data-s="'+p+'"><span class="t"><i class="dt lv-'+lvOf(x)+'"></i><b>'+PN[p]+'</b>'+(ad?'<em class="am" title="'+B('有人工调整','manually adjusted')+'">✎</em>':'')+'</span><small>'+(x.n+B('人','p')+' · '+signed(x.delta))+'</small></button>';
+  h+='<button class="rpt-dp'+(on?' on':'')+'" role="tab" aria-selected="'+on+'" data-act="nsub" data-s="'+p+'"><span class="t"><i class="dt lv-'+lvOf(x)+'"></i>'+(ad?'<em class="am" title="'+B('有人工调整','manually adjusted')+'">✎</em>':'')+'<b>'+PN[p]+'</b></span><small>'+(x.n+B('人','p')+' · '+signed(x.delta))+'</small></button>';
  });
  return h+'</div>';
 }
@@ -2767,7 +2832,7 @@ function panel(){
   +'<label class="lbl" style="margin-top:10px">'+B('自动评估 Webhook URL（正式版调用）','Auto-assessment Webhook URL (used in production)')+'</label><div style="display:flex;gap:8px"><input type="text" id="rptHook" value="'+esc(hook)+'" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" inputmode="url"><button class="rpt-btn" data-act="hookSave">'+B('保存','Save')+'</button></div><div class="hint" id="rptHookMsg"></div>'
   +'<div class="hint" style="margin-top:8px">⏱ '+B('每 2 小时自动评估：','Every 2h: ')+SCHEDULE.join(' / ')+'（'+B('纽约时间','NY time')+'）</div>'
   +'<div class="hint" style="margin-top:8px">⚡ '+B('一键更新后端：','One-tap update backend: ')+(isHttpUrl(String(syncCfg().webhookUrl||'').trim())?B('已配置 webhook','webhook configured'):B('未接入（等待后端）','not connected (waiting for backend)'))+' · '+B('报表云端：','Reports cloud: ')+(isHttpUrl(String(syncCfg().appsScriptUrl||'').trim())?B('已配置','configured'):B('本地模式','local mode'))+'<br><span class="muted">window.MCO1_SYNC_CONFIG = { webhookUrl, appsScriptUrl }</span></div>'
-  +'<div class="rpt-chips"><button class="rpt-btn" data-act="json">{ } '+B('粘贴 / 导出 JSON','Paste / export JSON')+'</button></div>'
+  +'<div class="rpt-chips"><button class="rpt-btn" data-act="syncCfg">☁️ '+B('云端同步设置','Cloud sync settings')+'</button><button class="rpt-btn" data-act="json">{ } '+B('粘贴 / 导出 JSON','Paste / export JSON')+'</button></div>'
   +'<div class="hint" style="margin-top:8px">'+B('数据与调整目前仅存在本浏览器（rpt.* 本地键，与 PDA 数据隔离）；同一浏览器的多个标签页会即时同步。接入 Apps Script 后可全员同步。','Data and adjustments currently live only in this browser (rpt.* keys, isolated from PDA data); other tabs sync instantly. All-user sync arrives with Apps Script.')+'</div>'
   +'</div></details>';
  /* reset all */
@@ -3016,10 +3081,10 @@ function applyJson(dry){
 }
 
 /* ---------- events ---------- */
-function setView(v){if(v==='noon')nsub='sum';view=v;lsS(K.view,v);lsS(K.viewAt,Date.now());closePanel();renderAll();window.scrollTo(0,0)}
+function setView(v,sub){if(v==='noon')nsub=(sub&&POS.indexOf(sub)>=0)?sub:'sum';view=v;lsS(K.view,v);lsS(K.viewAt,Date.now());closePanel();renderAll();window.scrollTo(0,0)}
 function setShift(s){shift=s;lsS(K.shift,s);slotSync();renderAll()}
 function setSlot(S){if(SLOTS.indexOf(S)<0)return;oslot=S;shift=S==='9PM'?'night':'day';lsS(K.slot,S);lsS(K.shift,shift);renderAll()}
-window.__rptOpenSync=function(){gopen.sync=true;renderAll();openPanel()};
+window.__rptOpenSync=function(){openSyncModal()};
 function openPanel(){$('#rptPanel').classList.add('open');$('#rptBd').classList.add('on')}
 function closePanel(){$('#rptPanel').classList.remove('open');$('#rptBd').classList.remove('on')}
 function setZone(z){
@@ -3041,6 +3106,15 @@ $('#rptRoot').addEventListener('click',function(e){
  var a=b.dataset.act,k=b.dataset.k;
  if(a==='step'){if(holdFired){holdFired=false;return}doStep(k,+b.dataset.d);return}
  if(a==='view')setView(b.dataset.v);
+ else if(a==='ov'){
+  if(e.target.closest('input,textarea,select,.rpt-posstep'))return;
+  var ov=b.dataset.v,sl=b.dataset.slot;
+  if(ov==='open'){
+   if(sl==='9PM'){shift='night'}else{shift='day';if(sl==='7AM'||sl==='8AM')oslot=sl}
+   lsS(K.shift,shift);slotSync();if(shift==='night')oslot='9PM';lsS(K.slot,oslot);
+  }
+  setView(ov,b.dataset.s);
+ }
  else if(a==='goto'){var t=target();if(t.v==='open'){shift=t.shift;lsS(K.shift,shift);if(shift==='day'){var nm=nyParts().min;oslot=nm>=330&&nm<480?'7AM':'8AM'}slotSync()}setView(b.dataset.v)}
  else if(a==='nsub'){var ns=b.dataset.s;if(ns==='sum'||POS.indexOf(ns)>=0){nsub=ns;closePanel();renderAll();if(b.closest('.rpt-sumc')||b.closest('.rpt-dact'))window.scrollTo(0,0)}}
  else if(a==='copyDept')copyDept(b.dataset.p)
@@ -3081,9 +3155,14 @@ $('#rptRoot').addEventListener('click',function(e){
  else if(a==='gen')runGen();
  else if(a==='sync')runSync(b.dataset.t);
  else if(a==='json')openJson();
+ else if(a==='syncCfg')openSyncModal();
+ else if(a==='pull'){toast(B('正在刷新…','Refreshing…'),1200);Store.pull().then(function(r){renderAll();if(r&&r.ok)toast(B('已刷新','Refreshed'));else toast(B('刷新失败，已保留本地数据','Refresh failed; local data kept'))})}
  else if(a==='hookSave')saveHook();
  else if(a==='panelOpen')openPanel();
  else if(a==='panelClose')closePanel();
+});
+$('#rptRoot').addEventListener('keydown',function(e){
+ if((e.key==='Enter'||e.key===' ')&&e.target.getAttribute&&e.target.getAttribute('data-act')==='ov'&&e.target.getAttribute('role')==='button'){e.preventDefault();e.target.click()}
 });
 $('#rptBd').addEventListener('click',closePanel);
 function saveHook(){
@@ -3130,6 +3209,118 @@ window.addEventListener('storage',function(e){
 });
 setInterval(function(){if(zone==='rpt'&&!gen.busy)renderStrip()},30000);
 
+
+/* ---------- cloud sync: merge pulled state, polling, settings modal ---------- */
+function sharedSig(x){return JSON.stringify(x.fields)+'|'+x.log.map(function(e){return e.id+(e.undone?'u':'')}).join(',')}
+function rerenderSafe(){
+ if(zone!=='rpt')return;
+ var ae=document.activeElement;
+ if(ae&&ae.classList&&ae.classList.contains('rpt-in')&&ae.closest('#rptRoot')){SS.pend=true;return}
+ renderAll();
+}
+document.addEventListener('focusout',function(){if(SS.pend){SS.pend=false;setTimeout(function(){rerenderSafe()},150)}});
+Store.onRemote=function(j){
+ if(!cloudOn())return false;
+ var ch=false;
+ if(j.shared&&typeof j.shared==='object'){
+  var rem=normShared(clone(j.shared)),before=sharedSig(shared),m=mergeShared(shared,rem);
+  if(sharedSig(m)!==before){shared=m;lsS(K.shared,shared);ch=true}
+  /* local fields / log entries the server doesn't have (or has older) -> push them */
+  Object.keys(shared.fields).forEach(function(k){var r=rem.fields[k];if(!r||(shared.fields[k].at||0)>(r.at||0))SS.dirtyS=true});
+  var rid={};rem.log.forEach(function(e){rid[e.id]=1});shared.log.forEach(function(e){if(!rid[e.id])SS.dirtyS=true});
+ }
+ var rd=j.data,rat=+j.dataAt||0,lat=+lsG(K.dataAt,0)||0;
+ if(rd&&typeof rd==='object'&&!Array.isArray(rd)){
+  if(rat>lat){
+   var nd=migrate(clone(rd));
+   if(JSON.stringify(nd)!==JSON.stringify(data)){data=nd;lsS(K.data,data);ch=true}
+   lsS(K.dataAt,rat);
+  }else if(lat>rat)SS.dirtyD=true;
+ }else if(lat>0)SS.dirtyD=true;
+ if(ch)rerenderSafe();
+ return ch;
+};
+window.__rptSyncPill=function(){
+ if(!document.body.classList.contains('rpt-on'))return;
+ var p=$('#syncPill');if(!p)return;
+ var on=cloudOn(),st=!on?'local':(SS.state==='err'?'err':(SS.state==='ok'?'ok':'busy')),cls={local:'local',err:'err',ok:'ok',busy:'busy'}[st];
+ p.className='pill '+cls;
+ p.textContent={local:B('💾 报表: 本地模式','💾 Reports: local mode'),ok:B('☁️ 报表云端已同步','☁️ Reports cloud synced'),err:B('⚠️ 报表同步失败','⚠️ Reports sync failed'),busy:B('☁️ 报表连接中…','☁️ Reports connecting…')}[st];
+ p.title=st==='err'?(SS.err||''):st==='ok'?B('点击设置云端同步 · 上次同步 '+nyParts(SS.last).hm,'Click for cloud sync settings · last sync '+nyParts(SS.last).hm):B('点击设置云端同步（Apps Script）','Click to set up cloud sync (Apps Script)');
+ renderStrip();
+};
+function cloudStart(){
+ clearInterval(SS.timer);SS.timer=null;
+ if(!cloudOn()){SS.state='local';SS.err='';cloudNote();return}
+ SS.state='busy';cloudNote();
+ SS.timer=setInterval(function(){if(!document.hidden)Store.pull()},20000);
+ Store.pull();
+}
+function cloudPullQuiet(){if(cloudOn()&&!document.hidden)Store.pull()}
+document.addEventListener('visibilitychange',cloudPullQuiet);
+window.addEventListener('focus',cloudPullQuiet);
+window.addEventListener('online',cloudPullQuiet);
+
+var syOv=null;
+function syEl(){
+ if(syOv)return syOv;
+ syOv=document.createElement('div');syOv.className='ov hide';syOv.id='rptSyncOv';
+ syOv.innerHTML='<div class="md" id="rptSyncMd" role="dialog" aria-modal="true"></div>';
+ document.body.appendChild(syOv);
+ syOv.addEventListener('click',function(e){
+  if(e.target===syOv){closeSyncModal();return}
+  var b=e.target.closest('[data-sy]');if(!b)return;var a=b.dataset.sy;
+  if(a==='close')closeSyncModal();else if(a==='test')syTest();else if(a==='save')sySave();else if(a==='disc')syDisc();
+ });
+ return syOv;
+}
+function syMsg(kind,txt){var m=$('#rptSyMsg');if(!m)return;m.className='symsg'+(kind?' '+kind:'');m.textContent=txt||''}
+function openSyncModal(){
+ var c=syncCfg(),el=syEl(),ml=$('#rptSyncMd');
+ var st=!cloudOn()?B('本地模式','Local mode'):(SS.state==='ok'?B('云端已同步','Cloud synced'):SS.state==='err'?B('同步失败：','Sync failed: ')+(SS.err||''):B('连接中…','Connecting…'));
+ ml.innerHTML='<h3>☁️ '+B('报表云端同步','Reports cloud sync')+'</h3>'
+  +'<div class="note">'+B('把 Apps Script Web App 地址粘贴到下面，全员即可共享报表数据与人工调整（每 20 秒自动刷新）。未填写则仅保存在本浏览器。','Paste the Apps Script Web App URL below to share report data and manual adjustments (auto-refresh every 20 s). Leave empty to stay local.')+'</div>'
+  +'<div class="hint" style="margin:6px 0">'+B('当前状态：','Status: ')+'<b>'+esc(st)+'</b></div>'
+  +'<label class="lbl" for="rptSyUrl">'+B('Apps Script Web App URL','Apps Script Web App URL')+'</label>'
+  +'<input type="text" id="rptSyUrl" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec" value="'+esc(c.appsScriptUrl)+'">'
+  +'<label class="lbl" for="rptSyHook" style="margin-top:10px">'+B('Webhook URL（可选，一键生成 / 一键更新用）','Webhook URL (optional, for one-tap generate / update)')+'</label>'
+  +'<input type="text" id="rptSyHook" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec" value="'+esc(c.webhookUrl)+'">'
+  +'<div class="symsg" id="rptSyMsg" role="status"></div>'
+  +'<div class="syacts"><button class="btn" data-sy="test">'+B('测试连接','Test connection')+'</button><button class="btn pri" data-sy="save">'+B('保存','Save')+'</button><button class="btn" data-sy="disc">'+B('断开','Disconnect')+'</button></div>'
+  +'<div class="acts"><button class="btn" data-sy="close">'+B('关闭','Close')+'</button></div>';
+ el.classList.remove('hide');
+}
+function closeSyncModal(){if(syOv)syOv.classList.add('hide')}
+function syVals(){return {u:String(($('#rptSyUrl')||{}).value||'').trim(),h:String(($('#rptSyHook')||{}).value||'').trim()}}
+function syCheck(v){
+ if(v.u&&!isHttpUrl(v.u)){syMsg('err',B('Apps Script 地址需以 http(s):// 开头','Apps Script URL must start with http(s)://'));return false}
+ if(v.h&&!isHttpUrl(v.h)){syMsg('err',B('Webhook 地址需以 http(s):// 开头','Webhook URL must start with http(s)://'));return false}
+ return true;
+}
+function syTest(){
+ var v=syVals();if(!syCheck(v))return;
+ if(!v.u){syMsg('err',B('请先填写 Apps Script 地址','Enter the Apps Script URL first'));return}
+ syMsg('',B('正在测试…','Testing…'));
+ fetchJson(v.u+(v.u.indexOf('?')<0?'?':'&')+'action=get_reports&t='+Date.now(),{method:'GET',cache:'no-store'},15000).then(function(j){
+  if(j.ok===false)throw new Error(j.error||'server error');
+  var n=j.shared&&j.shared.fields?Object.keys(j.shared.fields).length:0;
+  syMsg('ok',B('✔ 连接成功（云端调整 '+n+' 项'+(j.data?'，含日报数据':'，暂无日报数据')+'）','✔ Connected ('+n+' cloud adjustments'+(j.data?', report data present':', no report data yet')+')'));
+ }).catch(function(e){syMsg('err',B('✖ 连接失败：','✖ Failed: ')+String(e&&e.message||e));});
+}
+function sySave(){
+ var v=syVals();if(!syCheck(v))return;
+ if(!v.u){syDisc();return}
+ lsS(K.syncCfg,{appsScriptUrl:v.u,webhookUrl:v.h,at:Date.now()});
+ SS.dirtyS=Object.keys(shared.fields).length>0;SS.dirtyD=(+lsG(K.dataAt,0)||0)>0;
+ closeSyncModal();toast(B('已保存，正在同步…','Saved, syncing…'));
+ cloudStart();renderAll();
+}
+function syDisc(){
+ lsS(K.syncCfg,{off:1,at:Date.now()});SS.dirtyS=false;SS.dirtyD=false;clearTimeout(SS.tS);clearTimeout(SS.tD);
+ cloudStart();closeSyncModal();renderAll();toast(B('已断开，回到本地模式','Disconnected — local mode'));
+}
+document.addEventListener('keydown',function(e){if(e.key==='Escape')closeSyncModal()});
+
 /* ---------- init ---------- */
 function setZH(){var z=$('#rptZoneBar');if(z)document.documentElement.style.setProperty('--zh',z.offsetHeight+'px')}
 window.addEventListener('resize',setZH);
@@ -3143,6 +3334,7 @@ window.addEventListener('resize',setZH);
  if(h==='#pda')z='pda';else if(h==='#rpt')z='rpt';
  setZone(z==='pda'?'pda':'rpt');
  setZH();setTimeout(setZH,300);
+ cloudStart();
  window.scrollTo(0,0);
 })();
 })();
