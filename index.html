@@ -2914,7 +2914,7 @@ function deptSumCards(c){
  return '<div class="rpt-pos3 rpt-sumc">'+POS.map(function(p){
   var x=c.pos[p],lv=lvOf(x),cls=x.pend?'pos-pend':x.S==null?'pos-loss':(x.S>=0?'pos-surplus':'pos-loss'),ad=deptKeys(p).some(isAdj);
   return '<button type="button" class="rpt-pos '+lv+' '+cls+'" data-act="nsub" data-s="'+p+'"><h4><span>'+PN[p]+(ad?' <em class="am">✎</em>':'')+'</span><span>'+(x.S==null?(x.pend?B('待拉数','Pending'):'-'):(x.S>=0?'● ':'▲ ')+(x.S>=0?B('盈余','surplus'):B('亏损','deficit')))+'</span></h4>'
-  +'<div class="v">'+signed(x.delta)+'</div>'
+  +'<div class="v">'+signed(x.S)+'</div>'/* T-104: 风险评估汇总 三岗卡片大字 = 总盈亏工时 (person-hours S), 预计完成 stays in subtitle */
   +'<div class="s">OB '+f0(x.ob)+' + IB '+f0(x.ib)+' + INV '+f0(x.inv)+' = <b>'+f0(x.n)+B(' 人',' ppl')+'</b></div>'
   +'<div class="s">'+(x.mode==='pre'?B('预测剩余 ','Pred. left '):B('实时剩余 ','Live left '))+f0(x.rem)+B(' 单',' orders')+(p==='ship'?'':(x.parts?'':' ≈ '+f0(x.pcs)+B(' 件',' pcs')))+B(' · 预计完成 ',' · ETA ')+(x.fin!=null?min2hm(x.fin):'-')+'</div>'
   +'<div class="go">'+B('编辑本岗 →','Edit →')+'</div></button>';
