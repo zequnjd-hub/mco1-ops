@@ -2436,7 +2436,7 @@ var PULL_LOCK_KEY='rpt.pullLock',PULL_LOCK_TTL=90000,PULL_LOCK_MAX=240000;
 var pullLock={id:null,timer:null,renderT:null};
 function pullLockRead(){try{var o=JSON.parse(localStorage.getItem(PULL_LOCK_KEY)||'null');if(!o||typeof o!=='object'||!o.id||!o.at)return null;var age=Date.now()-(+o.at);if(age<0||age>PULL_LOCK_TTL)return null;return o}catch(e){return null}}
 function pullBusyNow(){return !!pullLock.id||!!pullLockRead()}
-function pullBusyMsg(){return B('正在获取，请等待','Fetching, please wait')}
+function pullBusyMsg(){return '正在获取，请等待'}/* exact text requested by Kevin, both languages */
 function pullBusyNotice(){var m=pullBusyMsg();toast(m,2200);if(pullLock.id){syn.msg=m;syn.kind='run';renderAll()}}
 function pullLockAcquire(){
  if(pullBusyNow())return false;
