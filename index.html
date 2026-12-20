@@ -2026,7 +2026,7 @@ var NOSLOT={due:null,present:null,absent:null,G:null,night_N:null,k:null,k7:null
 var DEF_DATA={v:4,date:null,shift:'day',asof:null,source:'暂无数据',
  day_report:{G:null,I:null,J:null,L:null,M:null,P:null,att:{due:null,present:null},hours:null,pre_fail:null,unwave:null,asof:null,source:'暂无数据'},
  night_report:{N:null,pieces:null,hours:null,due:null,present:null,date_range:null,asof:null,source:'暂无数据'},
- open:{cache:{tt_forecast_E:null,dashboard_init_G:null,night_orders_N:null},slots:{'06:10':clone0(NOSLOT),'07:10':clone0(NOSLOT)}},
+ open:{cache:{tt_forecast_E:null,dashboard_init_G:null,night_orders_N:null},slots:{'06:15':clone0(NOSLOT),'07:15':clone0(NOSLOT),'08:15':clone0(NOSLOT)}},
  open_night:{ver:2,date:null,due:null,present:null,on_clock:null,late:null,absent:{Lyneer:null,WFE:null,GS:null,Central:null,EMEC:null},hours:null,avg_uph:null,
   roles:[],orgs:[],asof:null,source:'暂无数据'},
  noon:{now:null,present_all:null,day_eff:null,people:{pick:null,pack:null,ship:null},support:{ib:{pick:null,pack:null,ship:null},inv:{pick:null,pack:null,ship:null}},
@@ -2048,8 +2048,8 @@ var K={data:'rpt.data',shared:'rpt.shared',lead:'rpt.lead',hook:'rpt.webhook',zo
 var OPENN_CUT=Date.parse('2026-12-19T22:18:00-05:00');
 function normShared(s){if(!s||typeof s!=='object'||typeof s.fields!=='object'||!s.fields)s={fields:{}};if(!Array.isArray(s.log))s.log=[];s.rev=+s.rev||0;
  /* v5: 9PM adjustments made on the old sample snapshot must not override the real 12/19 data */
- /* v12: legacy day-opening override keys open.7AM.* / open.8AM.* -> open.06:10.* / open.07:10.* (keep the newer one) */
- Object.keys(s.fields).forEach(function(k){var nk=k.replace(/^open\.7AM\./,'open.06:10.').replace(/^open\.8AM\./,'open.07:10.');if(nk!==k){var o=s.fields[nk],f0_=s.fields[k];if(!o||(+((f0_&&f0_.at)||0))>(+(o.at||0)))s.fields[nk]=f0_;delete s.fields[k]}});
+ /* v12/v13: legacy day-opening override keys open.7AM.* / open.06:10.* -> open.06:15.*; open.8AM.* / open.07:10.* -> open.07:15.* (keep the newer one) */
+ Object.keys(s.fields).forEach(function(k){var nk=k.replace(/^open\.(?:7AM|06:10)\./,'open.06:15.').replace(/^open\.(?:8AM|07:10)\./,'open.07:15.');if(nk!==k){var o=s.fields[nk],f0_=s.fields[k];if(!o||(+((f0_&&f0_.at)||0))>(+(o.at||0)))s.fields[nk]=f0_;delete s.fields[k]}});
  Object.keys(s.fields).forEach(function(k){var f=s.fields[k];if(k.indexOf('openN.')===0&&(!f||typeof f!=='object'||!((+f.at||0)>=OPENN_CUT)))delete s.fields[k]});
  return s}
 /* v12: a legacy slot counts as real only if it has asof or numeric due/present (never carry over 暂无数据 placeholder slots) */
@@ -2058,20 +2058,21 @@ function normOpenSlots(o){
  if(!o||typeof o!=='object')return;
  if(!o.slots||typeof o.slots!=='object'||Array.isArray(o.slots))o.slots={};
  var sl=o.slots;
- [['06:10','7AM'],['07:10','8AM']].forEach(function(p){var N=p[0],L=p[1];
-  if((!sl[N]||typeof sl[N]!=='object')&&slotReal(sl[L]))sl[N]=sl[L];
-  delete sl[L];
+ /* v13: 06:15 / 07:15 / 08:15. Legacy 06:10|7AM -> 06:15, 07:10|8AM -> 07:15, only when the legacy slot holds real data */
+ [['06:15',['06:10','7AM']],['07:15',['07:10','8AM']],['08:15',[]]].forEach(function(p){var N=p[0];
+  if(!slotReal(sl[N])){for(var i=0;i<p[1].length;i++){var L=p[1][i];if(slotReal(sl[L])){sl[N]=sl[L];break}}}
+  p[1].forEach(function(L){delete sl[L]});
   if(!sl[N]||typeof sl[N]!=='object')sl[N]=clone0(NOSLOT)});
 }
 var OPEN_F=['due','present','absent','G','night_N','k','k7','pcs_per_order','done','day_uph','support','asof','source'];
 function migrate(d){
  /* v1 -> v2: flat open{} => open.slots;  noon.support added. Never throws.
-    v12: day opening slots keyed by run time '06:10' / '07:10' (legacy '7AM' / '8AM' migrated only when they hold real data). */
+    v13: day opening slots keyed by run time '06:15' / '07:15' / '08:15' (legacy '06:10'/'7AM' and '07:10'/'8AM' migrated only when they hold real data). */
  if(!d||typeof d!=='object'||Array.isArray(d))return clone(DEF_DATA);
  var def=DEF_DATA;
  if(!d.open||typeof d.open!=='object')d.open=clone(def.open);
  else if(!d.open.slots||typeof d.open.slots!=='object'){
-  var old=d.open,S=(old.slot==='7AM'||old.slot==='06:10')?'06:10':'07:10',sl=clone(def.open.slots),keep={};
+  var old=d.open,os_=String(old.slot||''),S=(os_==='7AM'||os_==='06:10'||os_==='06:15')?'06:15':(os_==='08:15'?'08:15':'07:15'),sl=clone(def.open.slots),keep={};
   OPEN_F.forEach(function(f){if(old[f]!==undefined)keep[f]=old[f]});
   sl[S]=deepMerge(sl[S],keep);d.open={cache:old.cache||clone(def.open.cache),slots:sl};
  }
@@ -2158,14 +2159,14 @@ function mergeShared(a,b){
 /* ---------- state ---------- */
 var data=Store.loadData();
 var shared=Store.loadShared();
-var view='overview',shift='day',zone='rpt',oslot='07:10',nsub='sum';
+var view='overview',shift='day',zone='rpt',oslot='07:15',nsub='sum';
 var VIEWS=['overview','open','noon','day','night','report'];
 var SHIFT_MARK='v10-shift';/* v10: top 白班/夜班 toggle = single global shift context; one 日报 tab; 风险评估 only in 白班 */
 function tabsFor(){return shift==='night'?['overview','open','report']:['overview','open','noon','report']}
 function rv(){return shift==='night'?'night':'day'}/* report view resolves to the active shift */
 var VN={overview:['总览','Overview','📊','总览','Home'],open:['开班','Open','🧑‍🤝‍🧑','开班','Open'],noon:['风险评估','Risk assessment','⚠️','风险评估','Risk'],day:['白班日报','Day report','☀️','白班日报','Day'],night:['夜班日报','Night report','🌙','夜班日报','Night'],report:['日报','Shift report','📋','日报','Report']};
-/* v12: slot keys = actual run times (ET): 白班开班 06:10 / 07:10, 夜班开班 21:10 */
-var DSLOTS=['06:10','07:10'],NSLOT='21:10',SLOTS=['06:10','07:10','21:10'],LEGACY_SLOT={'7AM':'06:10','8AM':'07:10','9PM':'21:10'};
+/* v13: slot keys = run times (ET): 白班开班 06:15 / 07:15 / 08:15, 夜班开班 21:10 */
+var DSLOTS=['06:15','07:15','08:15'],NSLOT='21:10',SLOTS=['06:15','07:15','08:15','21:10'],LEGACY_SLOT={'7AM':'06:15','06:10':'06:15','8AM':'07:15','07:10':'07:15','9PM':'21:10'},LEGACY_OF={'06:15':['06:10','7AM'],'07:15':['07:10','8AM'],'08:15':[]};
 function normSlot(S){return LEGACY_SLOT[S]||S}
 function slotLabel(S){return S}
 var gopen={people:true,dayData:true,nightData:true,openAtt:true,openFc:false};
@@ -2206,12 +2207,12 @@ function scopeOf(raw,sd){
   return {sec:clone(def),ok:false}};
  ['day_report','night_report','open_night','noon'].forEach(function(n){var r=pick(n,function(o){return o&&o[n]},DEF_DATA[n]);out[n]=r.sec;ok[n]=r.ok});
  var rs=raw.open&&raw.open.slots||{},sl={};
- DSLOTS.forEach(function(S){var L=S==='06:10'?'7AM':'8AM',r=pick('open',function(o){return o&&o.open&&o.open.slots&&o.open.slots[S]},DEF_DATA.open.slots[S]);
-  /* v12: old records keyed 7AM/8AM -> read only if real data */
-  if(!r.ok){var rl=pick('open',function(o){var x=o&&o.open&&o.open.slots&&o.open.slots[L];return slotReal(x)?x:null},DEF_DATA.open.slots[S]);if(rl.ok)r=rl}
+ DSLOTS.forEach(function(S){var r=pick('open',function(o){return o&&o.open&&o.open.slots&&o.open.slots[S]},DEF_DATA.open.slots[S]);
+  /* v13: old records keyed 06:10/7AM or 07:10/8AM -> read only if real data */
+  if(!r.ok||!slotReal(r.sec)){(LEGACY_OF[S]||[]).some(function(L){var rl=pick('open',function(o){var x=o&&o.open&&o.open.slots&&o.open.slots[L];return slotReal(x)?x:null},DEF_DATA.open.slots[S]);if(rl.ok){r=rl;return true}return false})}
   sl[S]=r.sec;ok['open.'+S]=r.ok});
  /* v11: a slot the backend marks 暂无数据 with no asof carries placeholder zeros (e.g. absent all 0) -> blank them; v12 keys 06:10/07:10 (+ legacy) */
- ['06:10','07:10','7AM','8AM'].forEach(function(S){var x=sl[S];if(x&&typeof x==='object'&&!x.asof&&String(x.source||'')==='暂无数据'){x=clone(x);x.absent=null;x.support=null;if(!isNum(x.due)&&!isNum(x.present)){x.k=null;x.k7=null}sl[S]=x}});
+ ['06:15','07:15','08:15','06:10','07:10','7AM','8AM'].forEach(function(S){var x=sl[S];if(x&&typeof x==='object'&&!x.asof&&String(x.source||'')==='暂无数据'){x=clone(x);x.absent=null;x.support=null;if(!isNum(x.due)&&!isNum(x.present)){x.k=null;x.k7=null}sl[S]=x}});
  out.open={cache:(raw.open&&raw.open.cache)||clone(DEF_DATA.open.cache),slots:sl};
  var topOk=raw.asof&&tsd(raw.asof)===sd;out.asof=topOk?raw.asof:null;out.source=topOk?raw.source:'暂无数据';
  out.__ok=ok;return out;
@@ -2219,7 +2220,7 @@ function scopeOf(raw,sd){
 function dview(){return scopeOf(data,selDate)}
 function secKey(k){/* shared-override key -> report section key */
  var m;if(k.indexOf('day.')===0)return 'day_report';if(k.indexOf('night.')===0)return 'night_report';if(k.indexOf('noon.')===0)return 'noon';if(k.indexOf('openN.')===0)return 'open_night';
- if((m=/^open\.(06:10|07:10)\./.exec(k)))return 'open.'+m[1];return null}
+ if((m=/^open\.(06:15|07:15|08:15)\./.exec(k)))return 'open.'+m[1];return null}
 function prevDay(d){var t=Date.parse(d+'T12:00:00Z');return isNaN(t)?d:new Date(t-86400000).toISOString().slice(0,10)}
 /* an override may only apply when its section has data for selDate; for an empty/other-day section it must have been made on selDate itself (never resurrect another day) */
 function ovOk(k,f){
@@ -2298,7 +2299,7 @@ reg('day.undone',{t:'num',l:['未完成单量 X（预处理失败+未汇波）',
  reg('night.'+a[0],{t:'num',l:[a[1],a[2]],step:a[3],min:0,max:1000000,auto:function(){return dd('night_report.'+(a[0]==='due'||a[0]==='present'?a[0]:a[0]))}})});
 reg('night.hours',{t:'num',l:['总工时','Total hours'],step:1,dec:2,min:0,max:5000,auto:function(){return dd('night_report.hours')}});
 reg('night.range',{t:'text',l:['时间（前一天-当天）','Date range'],auto:function(){return dd('night_report.date_range','')},line:1});
-/* opening (day): TWO fully independent slots 06:10 / 07:10 (own keys, own saved adjustments) */
+/* opening (day): THREE fully independent slots 06:15 / 07:15 / 08:15 (own keys, own saved adjustments) */
 reg('open.link',{t:'bool',l:['缺勤±1 联动实到∓1','Absent ±1 ⇒ Present ∓1'],auto:function(){return true}});
 DSLOTS.forEach(function(S){
  var P='open.'+S+'.',D='open.slots.'+S+'.';
@@ -2366,7 +2367,7 @@ function describe(e){
 function setVal(k,v,opts){
  var o=FD[k],ch=[{k:k,v:v}];
  /* absent ±1 links to present ∓1 */
- var m=/^(open\.(?:06:10|07:10)|openN)\.abs\./.exec(k);
+ var m=/^(open\.(?:06:15|07:15|08:15)|openN)\.abs\./.exec(k);
  if(m&&eff('open.link')&&isNum(eff(m[1]+'.present'))){var pk=m[1]+'.present',prev=+eff(k),d=(v===undefined?autoOf(k):v)-prev;if(isNum(d)&&d!==0){var np=Math.max(0,num(eff(pk))-d);ch.push({k:pk,v:np})}}
  var e=commit(ch,'',opts);
  return e;
@@ -2420,9 +2421,9 @@ function absText(pre){
  ['Central','EMEC'].forEach(function(c){var v=eff(pre+'.'+c);if(v>0)s+='，'+c+' '+f0(v)+'人'});
  return s;
 }
-function autoDaySlot(m){if(m==null)m=nyParts().min;return m<405?'06:10':'07:10'}/* before 06:45 ET -> 06:10, from 06:45 -> 07:10 */
-function curSlot(sh){return (sh||shift)==='night'?NSLOT:(oslot==='06:10'?'06:10':'07:10')}
-function daySlot(){return oslot==='06:10'?'06:10':'07:10'}
+function autoDaySlot(m){if(m==null)m=nyParts().min;return m<420?'06:15':(m<480?'07:15':'08:15')}/* <07:00 ET -> 06:15, 07:00-07:59 -> 07:15, >=08:00 -> 08:15 */
+function curSlot(sh){return (sh||shift)==='night'?NSLOT:daySlot()}
+function daySlot(){return DSLOTS.indexOf(oslot)>=0?oslot:autoDaySlot()}
 function slotSync(){/* keep oslot consistent with shift (9PM <=> night) */
  if(shift==='night')oslot=NSLOT;else if(oslot===NSLOT||oslot==='9PM'||DSLOTS.indexOf(oslot)<0)oslot=autoDaySlot();
  lsS(K.slot,oslot);
@@ -2508,7 +2509,7 @@ function openCalc(S){
  return o;
 }
 function openDayText(){
- var slot=curSlot()===NSLOT?'07:10':curSlot(),c=openCalc(slot),P='open.'+slot+'.';
+ var slot=curSlot()===NSLOT?daySlot():curSlot(),c=openCalc(slot),P='open.'+slot+'.';
  var fc='【单量预测】预计白班'+f0(c.pieces)+'件，'+rtxt(c.risk)+(c.risk==='pend'?'':'，'+(c.risk==='low'?'无需支援':'需求'+f0(c.hours)+'工时支援'));
  if(eff(P+'supOn'))fc+='，目前要到'+f0(eff(P+'supN'))+'人支援 '+eff(P+'supT')+'到达';
  return ['【MCO1出库早班班次报告】','【时间】：'+dots(selDate),'【出勤情况】 '+slot+'应到人数 '+f0(c.due)+' 人 实到 '+f0(c.present)+' 人','【缺勤】'+absText(P+'abs'),fc].join('\n');
@@ -2717,7 +2718,7 @@ function viewOverview(){
     return '<div class="rpt-pos rpt-go '+lv+' '+cls+'"'+goAttr(['noon',p])+'><span class="n">'+PN[p]+' '+rbadge(lv)+'</span><span class="v">'+(x.S==null?'-':signed(x.S))+'</span>'
      +'<span class="s">'+f0(x.n)+B(' 人',' ppl')+' (OB '+f0(x.ob)+' + IB '+f0(x.ib)+' + INV '+f0(x.inv)+') · '+B('剩余 ','left ')+f0(x.rem)+B(' 单',' orders')+'</span></div>';
    }).join('')+'</div></section>';
-  h+='<section class="rpt-card"><div class="rpt-ch"><h3>'+B('白班开班出勤（实到/应到）','Day opening attendance (present/due)')+'</h3></div><div class="rpt-mini two">'
+  h+='<section class="rpt-card"><div class="rpt-ch"><h3>'+B('白班开班出勤（实到/应到）','Day opening attendance (present/due)')+'</h3></div><div class="rpt-mini">'
    +DSLOTS.map(function(S){var q=slotNums(S);return kp(S,f0(q.present)+'/'+f0(q.due),['open.'+S+'.present','open.'+S+'.due'],null,['open','',S])}).join('')+'</div></section>';
  }
  return h;
@@ -3082,7 +3083,7 @@ function isHttpUrl(u){try{var x=new URL(u);return x.protocol==='http:'||x.protoc
 
 /* ---------- JSON import / export ---------- */
 var OPEN_N=[],OPEN_TM=[];
-['06:10','07:10','7AM','8AM'].forEach(function(S){['due','present','G','night_N','k','k7','pcs_per_order','done','day_uph','support.n','absent.Lyneer','absent.WFE','absent.GS','absent.Central','absent.EMEC'].forEach(function(f){OPEN_N.push('slots.'+S+'.'+f)});OPEN_TM.push('slots.'+S+'.support.t')});
+['06:15','07:15','08:15','06:10','07:10','7AM','8AM'].forEach(function(S){['due','present','G','night_N','k','k7','pcs_per_order','done','day_uph','support.n','absent.Lyneer','absent.WFE','absent.GS','absent.Central','absent.EMEC'].forEach(function(f){OPEN_N.push('slots.'+S+'.'+f)});OPEN_TM.push('slots.'+S+'.support.t')});
 var SPEC={
  day_report:{n:['G','I','J','L','M','P','hours','pre_fail','unwave','att.due','att.present']},
  night_report:{n:['N','pieces','hours','due','present']},
@@ -3092,9 +3093,9 @@ var SPEC={
 };
 function getp(o,p){var a=p.split('.');for(var i=0;i<a.length;i++){if(o==null||typeof o!=='object')return undefined;o=o[a[i]]}return o}
 function upgradeImport(j,warns){
- /* v1 JSON had a flat open{}; wrap it into open.slots[06:10|07:10] */
+ /* v1 JSON had a flat open{}; wrap it into open.slots[06:15|07:15|08:15] */
  if(j&&typeof j==='object'&&j.open&&typeof j.open==='object'&&!Array.isArray(j.open)&&!j.open.slots&&OPEN_F.some(function(f){return j.open[f]!==undefined})){
-  var S=(j.open.slot==='7AM'||j.open.slot==='06:10')?'06:10':'07:10',keep={},sl={};
+  var S=normSlot(j.open.slot||'');if(DSLOTS.indexOf(S)<0)S='07:15';var keep={},sl={};
   OPEN_F.forEach(function(f){if(j.open[f]!==undefined)keep[f]=j.open[f]});sl[S]=keep;
   j.open={slots:sl};if(j.open_cache!==undefined)delete j.open_cache;
   if(warns)warns.push(B('旧格式 open 已按时点转入 open.slots.'+S,'Legacy flat “open” moved into open.slots.'+S));
@@ -3120,7 +3121,7 @@ function validateData(j){
    else if(v<0)errs.push(B(s+'.'+p+' 不能为负数（'+v+'）',s+'.'+p+' cannot be negative'))});
   (SPEC[s].tm||[]).forEach(function(p){var v=getp(sec,p);if(v!==undefined&&!(typeof v==='string'&&/^([01]?\d|2[0-3]):[0-5]\d$/.test(v)))errs.push(B(s+'.'+p+' 应为 "HH:MM"，当前是 '+JSON.stringify(v),s+'.'+p+' must be "HH:MM"'))});
   ['asof'].forEach(function(p){if(sec[p]!=null&&isNaN(Date.parse(sec[p])))errs.push(B(s+'.asof 不是有效时间',s+'.asof is not a valid timestamp'))});
-  if(s==='open'&&sec.slots!=null){if(typeof sec.slots!=='object'||Array.isArray(sec.slots))errs.push(B('open.slots 必须是对象 {"06:10":{…},"07:10":{…}}','open.slots must be an object'));else Object.keys(sec.slots).forEach(function(S){if(['06:10','07:10','7AM','8AM'].indexOf(S)<0)warns.push(B('open.slots.'+S+' 未识别（只有 06:10 / 07:10；21:10 请用 open_night），已忽略','open.slots.'+S+' ignored (use 06:10 / 07:10; 21:10 is open_night)'));else if(sec.slots[S]&&sec.slots[S].asof!=null&&isNaN(Date.parse(sec.slots[S].asof)))errs.push(B('open.slots.'+S+'.asof 不是有效时间','open.slots.'+S+'.asof is not a valid timestamp'))})}
+  if(s==='open'&&sec.slots!=null){if(typeof sec.slots!=='object'||Array.isArray(sec.slots))errs.push(B('open.slots 必须是对象 {"06:15":{…},"07:15":{…},"08:15":{…}}','open.slots must be an object'));else Object.keys(sec.slots).forEach(function(S){if(['06:15','07:15','08:15','06:10','07:10','7AM','8AM'].indexOf(S)<0)warns.push(B('open.slots.'+S+' 未识别（只有 06:15 / 07:15 / 08:15；21:10 请用 open_night），已忽略','open.slots.'+S+' ignored (use 06:15 / 07:15 / 08:15; 21:10 is open_night)'));else if(sec.slots[S]&&sec.slots[S].asof!=null&&isNaN(Date.parse(sec.slots[S].asof)))errs.push(B('open.slots.'+S+'.asof 不是有效时间','open.slots.'+S+'.asof is not a valid timestamp'))})}
  });
  if(!any&&j.shared==null)errs.push(B('没有找到可用的数据：至少要包含 day_report / night_report / open / open_night / noon 之一','No usable data: include at least one of day_report / night_report / open / open_night / noon'));
  if(j.shared!=null&&(typeof j.shared!=='object'||typeof j.shared.fields!=='object'))errs.push(B('shared 格式不对，应为 {fields:{…},log:[…]}','shared must look like {fields:{…},log:[…]}'));
