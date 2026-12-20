@@ -201,11 +201,28 @@ th{font-size:12px;color:var(--mu);background:#fafbfc;font-weight:600}
 }
 @media(max-width:520px){.tools{flex-basis:100%;justify-content:flex-end}.pill{max-width:46vw;overflow:hidden;text-overflow:ellipsis}}
 /* ===== reports section (all rpt- prefixed; scoped, does not touch PDA styles) ===== */
-.rpt-zonebar{background:#fff;border-bottom:1px solid var(--bd)}
+.rpt-zonebar{background:#fff;border-bottom:1px solid var(--bd);position:sticky;top:0;z-index:40}
+header.top{top:var(--zh,56px)}
+body.rpt-on header.top{position:static}
+.rpt-tagbar{max-width:1100px;margin:0 auto;padding:6px 14px 0;display:flex}
+body:not(.rpt-on) .rpt-tagbar{display:none}
+body.rpt-on #upShort,body.rpt-on #syncRefresh,body.rpt-on #pdaSampleBanner{display:none!important}
+.rpt-zseg button{flex:1 1 auto}
+.rpt-synrow{margin:0 0 12px}
+.rpt-synrow .rpt-gen{width:100%;justify-content:center}
+.rpt-genmsg.info{color:var(--mu);font-weight:600}
+.rpt-synrow .rpt-genmsg{margin-top:6px}
+.rpt-smp{display:inline-block;font-size:11.5px;font-weight:700;color:#8a5a00;background:#fff3d6;border:1px solid #f0d58a;border-radius:999px;padding:1px 8px;margin-left:6px;vertical-align:middle}
+.rpt-det{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.rpt-det>div{background:#f6f8fc;border-radius:10px;padding:8px 10px;font-size:13px}
+.rpt-det b{display:block;margin-bottom:4px}
+.rpt-det span{display:inline-block;margin:2px 10px 2px 0;white-space:nowrap}
+@media(max-width:520px){.rpt-det{grid-template-columns:1fr}}
 .rpt-zin{max-width:1100px;margin:0 auto;padding:8px 14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .rpt-zseg{display:inline-flex;background:#eef0f4;border-radius:999px;padding:3px}
 .rpt-zseg button{border:0;background:none;min-height:40px;padding:0 18px;border-radius:999px;font-weight:700;color:var(--mu);cursor:pointer;white-space:nowrap}
 .rpt-zseg button.on{background:#fff;color:var(--pr);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+@media(max-width:520px){.rpt-zin{padding:6px 10px}.rpt-zseg{display:flex;width:100%}.rpt-zseg button{padding:0 8px}}
 .rpt-synctag{margin-left:auto;font-size:12.5px;font-weight:600;color:var(--gr);background:var(--grl);border:1px solid #bfe5cc;border-radius:999px;padding:4px 12px}
 .rpt-synctag.adj{color:var(--am);background:var(--aml);border-color:var(--amb)}
 body.rpt-on #nav,body.rpt-on main,body.rpt-on #stickyBar,body.rpt-on #retBar{display:none!important}
@@ -457,8 +474,9 @@ em.am{font-style:normal;font-size:12px;font-weight:800;color:var(--am);backgroun
 </style>
 </head>
 <body>
-<div style="background:#fff7e0;border-bottom:1px solid #f0d58a;color:#7a5b00;font:12px/1.4 system-ui;padding:6px 12px;text-align:center">Pre-loaded with SAMPLE staff data only · 当前预置的是示例人员 — use Upload Staff / 上传名单 to load your own list (stays in your browser)</div>
-<header class="top"><div class="hwrap">
+<div id="pdaSampleBanner" style="background:#fff7e0;border-bottom:1px solid #f0d58a;color:#7a5b00;font:12px/1.4 system-ui;padding:6px 12px;text-align:center">Pre-loaded with SAMPLE staff data only · 当前预置的是示例人员 — use Upload Staff / 上传名单 to load your own list (stays in your browser)</div>
+<div class="rpt-zonebar" id="rptZoneBar"><div class="rpt-zin"><div class="rpt-zseg" id="rptZone"><button data-z="rpt" class="on">看板与报表</button><button data-z="pda">PDA 登记</button></div></div></div>
+<header class="top" id="pdaTop"><div class="hwrap">
  <div class="brand">📟 <span data-i18n="brand"></span><small data-i18n="brandSub"></small></div>
  <nav id="nav">
   <button data-tab="issue" class="on" data-i18n="tabIssue"></button>
@@ -473,7 +491,7 @@ em.am{font-style:normal;font-size:12px;font-weight:800;color:var(--am);backgroun
   <div class="seg lang" id="langSw"><button data-l="zh">中文</button><button data-l="en">EN</button></div>
  </div>
 </div></header>
-<div class="rpt-zonebar"><div class="rpt-zin"><div class="rpt-zseg" id="rptZone"><button data-z="rpt" class="on">看板与报表</button><button data-z="pda">PDA 登记</button></div><span class="rpt-synctag" id="rptSyncTag"></span></div></div>
+<div class="rpt-tagbar"><span class="rpt-synctag" id="rptSyncTag"></span></div>
 <input type="file" id="upFile" accept=".xlsx,.xls,.csv" class="hide">
 <main>
 <!-- ISSUE -->
@@ -1583,6 +1601,13 @@ function refreshCloud(silent,noPush){
  sy.p=p;return p;
 }
 function updateSyncUI(){
+ if(document.body.classList.contains('rpt-on')){
+  var rc=window.MCO1_SYNC_CONFIG&&/^https?:\/\//i.test(String(window.MCO1_SYNC_CONFIG.appsScriptUrl||'').trim());
+  var rp=$('#syncPill');rp.className='pill '+(rc?'ok':'local');
+  rp.textContent=lang==='en'?(rc?'☁️ Reports cloud synced':'💾 Reports: local mode'):(rc?'☁️ 报表云端已同步':'💾 报表: 本地模式');
+  rp.title=lang==='en'?'Reports are stored locally in this browser until the backend is connected':'报表目前仅保存在本浏览器，接入后端后可全员同步';
+  return;
+ }
  var c=!!syncUrl,st=!c?'local':sy.state==='err'?'err':sy.state==='ok'?'ok':'busy';
  var pill=$('#syncPill');pill.className='pill '+st;
  pill.textContent=t({local:'pillLocal',err:'pillErr',ok:'pillOk',busy:'pillConn'}[st]);
@@ -1596,7 +1621,8 @@ function updateSyncUI(){
  if(typeof updateRetWarn==='function')updateRetWarn();
  if(typeof updatePtWarn==='function'&&typeof rows!=='undefined')updatePtWarn();
 }
-$('#syncPill').addEventListener('click',openSync);
+window.__pdaSyncUI=updateSyncUI;
+$('#syncPill').addEventListener('click',function(){if(document.body.classList.contains('rpt-on')){if(window.__rptOpenSync)window.__rptOpenSync();return}openSync()});
 $('#syncRefresh').addEventListener('click',function(){refreshCloud(false)});
 setInterval(function(){if(syncUrl&&!document.hidden)refreshCloud(true)},25000);
 document.addEventListener('visibilitychange',function(){if(syncUrl&&!document.hidden)refreshCloud(true)});
@@ -1959,14 +1985,20 @@ function tsHM(s){var t=Date.parse(s);return isNaN(t)?String(s||'').slice(11,16):
 function tsDate(s){var t=Date.parse(s);return isNaN(t)?String(s||'').slice(0,10):nyParts(t).date}
 var SCHEDULE=['08:00','10:00','12:00','14:00'];
 
+/* ---------- one-click sync config (fill in once the backend is ready) ---------- */
+window.MCO1_SYNC_CONFIG=window.MCO1_SYNC_CONFIG||{webhookUrl:'',appsScriptUrl:''};
+function syncCfg(){var c=window.MCO1_SYNC_CONFIG;return (c&&typeof c==='object')?c:{webhookUrl:'',appsScriptUrl:''}}
 /* ---------- defaults (12/19 sample, NO real names) ---------- */
 var DEF_DATA={v:1,date:'2026-12-19',shift:'day',asof:'2026-12-19T12:00:00-05:00',source:'WMS实时看板+OBP（示例数据）',
  day_report:{G:13701,I:19487,J:24945,L:19479,M:15331,P:17471,att:{due:42,present:37},hours:304.27,pre_fail:0,unwave:0,asof:'2026-12-19T19:05:00-05:00',source:'WMS+OB表（示例）'},
  night_report:{N:4148,pieces:7790,hours:262.4,due:38,present:35,date_range:'2026.12.18-2026.12.19',asof:'2026-12-19T06:05:00-05:00',source:'WMS+OBP（示例）'},
  open:{cache:{tt_forecast_E:11448,dashboard_init_G:13701,night_orders_N:4148},slots:{
-  '7AM':{due:40,present:30,absent:{Lyneer:4,WFE:4,GS:2,Central:0,EMEC:0},G:13701,night_N:4148,k:1.43,k7:1.41,pcs_per_order:1.1,done:0,day_uph:57.4,support:{on:true,n:2,t:'09:30'},asof:'2026-12-19T07:10:00-05:00',source:'06:05缓存+OBP 7:00（示例）'},
-  '8AM':{due:42,present:35,absent:{Lyneer:3,WFE:3,GS:1,Central:0,EMEC:0},G:13701,night_N:4148,k:1.43,k7:1.41,pcs_per_order:1.1,done:480,day_uph:57.4,asof:'2026-12-19T08:10:00-05:00',source:'06:05缓存+OBP 8:00（示例）'}}},
- open_night:{date:'2026-12-18',due:36,present:33,absent:{Lyneer:2,WFE:1,GS:0,Central:0,EMEC:0},avg_uph:29.7,asof:'2026-12-18T21:10:00-05:00',source:'OBP 9:00+OB表近7天夜班（示例）'},
+  '7AM':{due:40,present:30,absent:{Lyneer:4,WFE:4,GS:2,Central:0,EMEC:0},G:13701,night_N:4148,k:1.43,k7:1.41,pcs_per_order:1.1,done:0,day_uph:57.4,support:{on:true,n:2,t:'09:30'},asof:'2026-12-19T07:10:00-05:00',source:'示例（待自动拉取）· 06:05缓存+OBP 7:00'},
+  '8AM':{due:42,present:35,absent:{Lyneer:3,WFE:3,GS:1,Central:0,EMEC:0},G:13701,night_N:4148,k:1.43,k7:1.41,pcs_per_order:1.1,done:480,day_uph:57.4,asof:'2026-12-19T08:10:00-05:00',source:'示例（待自动拉取）· 06:05缓存+OBP 8:00'}}},
+ open_night:{ver:2,date:'2026-12-19',due:22,present:20,on_clock:20,late:2,absent:{Lyneer:0,WFE:0,GS:0,Central:3,EMEC:0},hours:38.2,avg_uph:29.7,
+  roles:[['Pick',10,11],['Pack',8,9],['Rebin',1,1],['Shipping',1,1],['Waterspider',0,0]],
+  orgs:[['Central',7,10],['Express',6,6],['GS',2,1],['Lyneer',2,2],['PLP',1,1],['WFE',2,2]],
+  asof:'2026-12-19T22:18:00-05:00',source:'OBP 出库+跨夜（2026-12-19 22:18 实测）'},
  noon:{now:'12:00',present_all:37,day_eff:50.4,people:{pick:11,pack:13,ship:6},support:{ib:{pick:0,pack:5,ship:0},inv:{pick:0,pack:0,ship:0}},
   remain:{unwave:400,unpick:3200,unseed:900,uncheck:700,unbag:2900,pre_print_unpacked:0},
   pick_uph:180,pack_uph:100,ship_uph:400,targets:{pick:'14:00',pack:'15:00',ship:'15:30'},
@@ -1982,7 +2014,11 @@ function deepMerge(a,b){if(b==null||typeof b!=='object'||Array.isArray(b))return
      saveData    -> POST action=save_report       (used by the AI assistant / the generate button webhook)
    Everything else in this file only calls Store.*  -> no other code changes needed. */
 var K={data:'rpt.data',shared:'rpt.shared',lead:'rpt.lead',hook:'rpt.webhook',zone:'rpt.zone',view:'rpt.view',viewAt:'rpt.viewAt',shift:'rpt.shift',slot:'rpt.slot',lastGen:'rpt.lastGen'};
-function normShared(s){if(!s||typeof s!=='object'||typeof s.fields!=='object'||!s.fields)s={fields:{}};if(!Array.isArray(s.log))s.log=[];s.rev=+s.rev||0;return s}
+var OPENN_CUT=Date.parse('2026-12-19T22:18:00-05:00');
+function normShared(s){if(!s||typeof s!=='object'||typeof s.fields!=='object'||!s.fields)s={fields:{}};if(!Array.isArray(s.log))s.log=[];s.rev=+s.rev||0;
+ /* v5: 9PM adjustments made on the old sample snapshot must not override the real 12/19 data */
+ Object.keys(s.fields).forEach(function(k){var f=s.fields[k];if(k.indexOf('openN.')===0&&(!f||typeof f!=='object'||!((+f.at||0)>=OPENN_CUT)))delete s.fields[k]});
+ return s}
 var OPEN_F=['due','present','absent','G','night_N','k','k7','pcs_per_order','done','day_uph','support','asof','source'];
 function migrate(d){
  /* v1 -> v2: flat open{} => open.slots{7AM,8AM};  noon.support added. Never throws. */
@@ -1995,7 +2031,7 @@ function migrate(d){
   sl[S]=deepMerge(sl[S],keep);d.open={cache:old.cache||clone(def.open.cache),slots:sl};
  }
  ['7AM','8AM'].forEach(function(S){if(!d.open.slots[S]||typeof d.open.slots[S]!=='object')d.open.slots[S]=clone(def.open.slots[S])});
- if(!d.open_night||typeof d.open_night!=='object')d.open_night=clone(def.open_night);
+ if(!d.open_night||typeof d.open_night!=='object'||(+d.open_night.ver||0)<def.open_night.ver)d.open_night=clone(def.open_night);
  if(d.noon&&typeof d.noon==='object'&&(!d.noon.support||typeof d.noon.support!=='object'))d.noon.support=clone(def.noon.support);
  return d;
 }
@@ -2212,6 +2248,7 @@ function nightText(){
  return ['【MCO1出库夜班班次报告】: ','【时间】：'+c.range,'【出勤情况】：应到人数'+f0(c.due)+'人 实到'+f0(c.present)+'人','','完成单量：'+f0(c.N),'完成件量：'+f0(c.pieces),'总工时：'+f2(c.hours),'UPH：'+f2(c.uph),'PPH：'+f2(c.pph)].join('\n');
 }
 function absText(pre){
+ if(pre==='openN.abs'){var a=[];['Lyneer','WFE','GS','Central','EMEC'].forEach(function(c){var v=eff(pre+'.'+c);if(v>0)a.push(c+' '+f0(v)+'人')});return a.length?a.join('，'):'无'}
  var s='Lyneer '+f0(eff(pre+'.Lyneer'))+'人，WFE '+f0(eff(pre+'.WFE'))+'人，GS '+f0(eff(pre+'.GS'))+'人';
  ['Central','EMEC'].forEach(function(c){var v=eff(pre+'.'+c);if(v>0)s+='，'+c+' '+f0(v)+'人'});
  return s;
@@ -2222,8 +2259,70 @@ function slotSync(){/* keep oslot consistent with shift (9PM <=> night) */
  if(shift==='night')oslot='9PM';else if(oslot==='9PM')oslot=nyParts().min<480&&nyParts().min>=330?'7AM':'8AM';
  lsS(K.slot,oslot);
 }
+function isSampleSlot(S){return S!=='9PM'&&/示例/.test(String(dd('open.slots.'+S+'.source','')))}
+function sampleTag(){return '<span class="rpt-smp">'+B('示例（待自动拉取）','Sample (awaiting auto-pull)')+'</span>'}
+var syn={busy:false,type:'',msg:'',kind:''};
+function syncBtnHtml(type,label){
+ var h='<div class="rpt-synrow">';
+ if(syn.busy&&syn.type===type)h+='<button class="rpt-gen" data-act="sync" data-t="'+type+'" disabled><span class="rpt-spin"></span>'+B('正在更新…','Updating…')+'</button>';
+ else h+='<button class="rpt-gen" data-act="sync" data-t="'+type+'"'+(syn.busy?' disabled':'')+'>⚡ '+label+'</button>';
+ h+='<div class="rpt-genmsg '+(syn.type===type?syn.kind:'')+'" aria-live="polite">'+(syn.type===type?esc(syn.msg||''):'')+'</div></div>';
+ return h;
+}
+function synSet(type,kind,msg,busy){syn.type=type;syn.kind=kind;syn.msg=msg;syn.busy=!!busy;renderAll()}
+function applyRemote(j){
+ var d=j&&typeof j==='object'?(j.data||j.report||j):null;
+ if(!d||typeof d!=='object'||Array.isArray(d))return false;
+ if(!(d.day_report||d.night_report||d.open||d.open_night||d.noon))return false;
+ try{data=migrate(deepMerge(clone(data),clone(d)));Store.saveData(data);return true}catch(e){return false}
+}
+function runSync(type){
+ if(syn.busy)return;
+ var cfg=syncCfg(),hook=String(cfg.webhookUrl||'').trim(),slot=type==='open'?curSlot():(type==='day'?'day':'night');
+ var reportType=type==='open'?'open':type;
+ if(!isHttpUrl(hook)){
+  /* not connected yet: just re-read local / cloud cache, no error */
+  try{data=Store.loadData();shared=Store.loadShared()}catch(e){}
+  var m0=B('等待接入后端自动拉数（接入后点击即可实时拉取 OBP/WMS 并同步全员）','Waiting for the backend (once connected, one tap pulls OBP/WMS live and syncs everyone)');
+  synSet(type,'info',m0,false);toast(m0,4500);return;
+ }
+ synSet(type,'run',B('正在请求最新数据…','Requesting latest data…'),true);
+ var before=dd('day_report.asof','')+dd('open_night.asof','');
+ var post=new Promise(function(res){
+  try{
+   var ac=typeof AbortController!=='undefined'?new AbortController():null,to=setTimeout(function(){if(ac)ac.abort()},15000);
+   var body=JSON.stringify({reportType:reportType,slot:slot});
+   fetch(hook,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:body,signal:ac?ac.signal:undefined})
+    .then(function(r){return r.json().catch(function(){return null})}).then(function(j){clearTimeout(to);res({ok:true,j:j})},
+    function(){ /* CORS / network: retry fire-and-forget */
+     try{fetch(hook,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:body}).then(function(){clearTimeout(to);res({ok:true,j:null,opaque:true})},function(){clearTimeout(to);res({ok:false})})}catch(e){clearTimeout(to);res({ok:false})}
+    });
+  }catch(e){res({ok:false})}
+ });
+ function poll(n){
+  var u=String(cfg.appsScriptUrl||'').trim();
+  if(!isHttpUrl(u))return Promise.resolve(false);
+  return new Promise(function(res){
+   function once(i){
+    try{fetch(u+(u.indexOf('?')<0?'?':'&')+'action=get_reports&t='+Date.now()).then(function(r){return r.json()}).then(function(j){
+     if(applyRemote(j)){res(true)}else if(i<n)setTimeout(function(){once(i+1)},2500);else res(false)
+    },function(){if(i<n)setTimeout(function(){once(i+1)},2500);else res(false)})}catch(e){res(false)}
+   }
+   once(1);
+  });
+ }
+ post.then(function(r){
+  if(!r.ok){synSet(type,'err',B('暂时无法连接后端，已保留当前数据，请稍后再试','Cannot reach the backend right now; current data kept, please retry later'),false);return null}
+  if(r.j&&applyRemote(r.j))return true;
+  return poll(6);
+ }).then(function(got){
+  if(got===null||got===undefined)return;
+  if(got)synSet(type,'ok',B('已更新并应用最新数据 ','Updated with the latest data ')+nyParts().hm,false);
+  else synSet(type,'info',B('更新请求已发送，数据尚未返回，请稍后再点一次','Update requested; data not back yet — tap again shortly'),false);
+ }).catch(function(){synSet(type,'err',B('更新失败，已保留当前数据','Update failed; current data kept'),false)});
+}
 function slotNums(S){
- if(S==='9PM'){var c=openNightCalc();return {due:c.due,present:c.present,abs:c.due-c.present}}
+ if(S==='9PM'){var c=openNightCalc();return {due:c.due,present:c.present,abs:c.abs}}
  return {due:eff('open.'+S+'.due'),present:eff('open.'+S+'.present'),abs:eff('open.'+S+'.due')-eff('open.'+S+'.present')};
 }
 function openCalc(S){
@@ -2242,7 +2341,7 @@ function openDayText(){
  if(eff(P+'supOn'))fc+='，目前要到'+f0(eff(P+'supN'))+'人支援 '+eff(P+'supT')+'到达';
  return ['【MCO1出库早班班次报告】','【时间】：'+dots(data.date),'【出勤情况】 '+slot+'应到人数 '+f0(c.due)+' 人 实到 '+f0(c.present)+' 人','【缺勤】'+absText(P+'abs'),fc].join('\n');
 }
-function openNightCalc(){var o={due:eff('openN.due'),present:eff('openN.present'),avg:eff('openN.avg')};o.z=o.present*o.avg*8;return o}
+function openNightCalc(){var o={due:eff('openN.due'),present:eff('openN.present'),avg:eff('openN.avg')};o.abs=0;['Lyneer','WFE','GS','Central','EMEC'].forEach(function(c){o.abs+=eff('openN.abs.'+c)});o.z=o.present*o.avg*8;return o}
 function openNightText(){
  var c=openNightCalc(),d=dd('open_night.date',data.date);
  return ['【MCO1出库晚班班次报告】','【时间】：'+dots(d),'【出勤情况】 9PM应到人数 '+f0(c.due)+' 人 实到 '+f0(c.present)+' 人','【缺勤】'+absText('openN.abs'),'【完成预测】预计夜班完成 '+f0(c.z)+' 件'].join('\n');
@@ -2362,7 +2461,7 @@ function ageInfo(asof){
  var t=Date.parse(asof),now=Date.now();
  if(isNaN(t))return {cls:'',txt:'—'};
  var m=Math.round((now-t)/60000),hm=tsHM(asof),same=tsDate(asof)===nyParts().date;
- if(m<0||!same)return {cls:'',txt:hm+(same?'':' ('+tsDate(asof)+' '+B('示例/非今日','sample')+')'),m:m,stale:false};
+ if(m<0||!same)return {cls:'',txt:hm+(same?'':' ('+tsDate(asof)+' '+B('非今日','not today')+')'),m:m,stale:false};
  return {cls:m<=30?'g':(m<=60?'a':'r'),txt:hm+' · '+B(m+' 分钟前',m+' min ago'),m:m,stale:m>60};
 }
 function kp(label,val,keys,sub){
@@ -2451,31 +2550,45 @@ function preBlock(v){
 }
 function viewDay(){
  var d=dayCalc(),st=d.handoff==='all'?B('全部交接','All handed over'):B('未全部交接','Not all handed');
- return '<section class="rpt-card">'+cardHead('day',B('白班日报','Day shift report'),'<span class="rpt-rb '+(d.handoff==='all'?'rpt-r-low':'rpt-r-mid')+'">'+(d.handoff==='all'?'●':'▲')+' '+st+'</span>')
+ return syncBtnHtml('day',B('一键更新','Update now'))+'<section class="rpt-card">'+cardHead('day',B('白班日报','Day shift report'),'<span class="rpt-rb '+(d.handoff==='all'?'rpt-r-low':'rpt-r-mid')+'">'+(d.handoff==='all'?'●':'▲')+' '+st+'</span>')
   +'<div class="rpt-kps">'+kp('SLA',d.sla==null?'—':pct2(d.sla),['day.L','day.I'])+kp(B('结单比例','Close ratio'),pct2(d.close),['day.I','day.G'])+kp(B('单效','Orders/h'),f2(d.ue),['day.M','day.hours'])+kp(B('件效','Pieces/h'),f2(d.pe),['day.P','day.hours'])+'</div>'
   +preBlock('day')+cardFoot('day')+'</section>';
 }
 function viewNight(){
  var n=nightCalc();
- return '<section class="rpt-card">'+cardHead('night',B('夜班日报（06:05）','Night report (06:05)'),'')
+ return syncBtnHtml('night',B('一键更新','Update now'))+'<section class="rpt-card">'+cardHead('night',B('夜班日报（06:05）','Night report (06:05)'),'')
   +'<div class="rpt-kps">'+kp(B('完成单量','Done orders'),f0(n.N),['night.N'])+kp(B('完成件量','Done pieces'),f0(n.pieces),['night.pieces'])+kp('UPH',f2(n.uph),['night.pieces','night.hours'])+kp('PPH',f2(n.pph),['night.N','night.hours'])+'</div>'
   +preBlock('night')+cardFoot('night')+'</section>';
 }
 function slotTiles(){
  return '<div class="rpt-slotsel">'+SLOTS.map(function(S){
   var n=slotNums(S),on=curSlot()===S;
-  return '<button class="rpt-slt'+(on?' on':'')+'" data-act="slot" data-s="'+S+'"><b>'+S+' <span class="muted" style="font-weight:600;font-size:12px">'+SLOT_T[S]+'</span></b><span class="v">'+f0(n.present)+' / '+f0(n.due)+'</span><i>'+B('实到 / 应到 · 缺勤 '+f0(n.abs),'present / due · absent '+f0(n.abs))+'</i></button>';
+  return '<button class="rpt-slt'+(on?' on':'')+'" data-act="slot" data-s="'+S+'"><b>'+S+' <span class="muted" style="font-weight:600;font-size:12px">'+SLOT_T[S]+'</span></b><span class="v">'+f0(n.present)+' / '+f0(n.due)+'</span><i>'+B('实到 / 应到 · 缺勤 '+f0(n.abs),'present / due · absent '+f0(n.abs))+'</i>'+(isSampleSlot(S)?'<i class="rpt-smp" style="margin:4px 0 0">'+B('示例（待自动拉取）','Sample')+'</i>':'')+'</button>';
  }).join('')+'</div>';
 }
+function nightDetail(){
+ var n=dd('open_night',{}),h='';
+ function chips(a){return (Array.isArray(a)?a:[]).map(function(r){return '<span>'+esc(r[0])+' <b style="display:inline">'+f0(r[1])+'/'+f0(r[2])+'</b></span>'}).join('')}
+ var meta=[];
+ if(isNum(n.on_clock))meta.push('On Clock '+f0(n.on_clock));
+ if(isNum(n.late))meta.push(B('迟到 ','Late ')+f0(n.late));
+ 
+ if(isNum(n.hours))meta.push(B('在岗工时 ','Hours ')+n.hours.toFixed(2)+' h');
+ if(isNum(n.due)&&n.due>0&&isNum(n.present))meta.push(B('到岗率 ','Attendance ')+(Math.round(n.present/n.due*1000)/10).toFixed(1)+'%');
+ var abs=[];['Lyneer','WFE','GS','Central','EMEC'].forEach(function(c){var v=n.absent&&n.absent[c];if(v>0)abs.push(c+' '+v+B('人',''))});
+ if(meta.length)h+='<div class="hint" style="margin-top:8px">'+meta.map(esc).join(' · ')+(abs.length?' · '+B('缺勤机构：','Absent: ')+esc(abs.join('，')):'')+'</div>';
+ if(Array.isArray(n.roles)||Array.isArray(n.orgs))h+='<div class="rpt-det"><div><b>'+B('岗位（实到/应到）','Roles (present/due)')+'</b>'+chips(n.roles)+'</div><div><b>'+B('机构（实到/应到）','Orgs (present/due)')+'</b>'+chips(n.orgs)+'</div></div>';
+ return h;
+}
 function viewOpen(){
- var night=shift==='night',h=slotTiles();
+ var night=shift==='night',h=syncBtnHtml('open',B('一键更新开班数据','Update opening data'))+slotTiles();
  if(night){
   var c=openNightCalc();
   h+='<section class="rpt-card">'+cardHead('open',B('开班（9PM · 21:10）','Open (9PM · 21:10)'),'')
-   +'<div class="rpt-kps">'+kp(B('9PM 实到 / 应到','9PM present / due'),f0(c.present)+' / '+f0(c.due),['openN.present','openN.due'])+kp(B('近7天夜班件效','7d night pcs/h'),c.avg.toFixed(1),['openN.avg'])+kp(B('预计夜班完成','Forecast pcs'),f0(c.z),['openN.present','openN.avg'],B('件','pcs'))+kp(B('缺勤合计','Absent total'),f0(c.due-c.present),['openN.due','openN.present'])+'</div>'+preBlock('open')+cardFoot('open')+'</section>';
+   +'<div class="rpt-kps">'+kp(B('9PM 实到 / 应到','9PM present / due'),f0(c.present)+' / '+f0(c.due),['openN.present','openN.due'])+kp(B('近7天夜班件效','7d night pcs/h'),c.avg.toFixed(1),['openN.avg'])+kp(B('预计夜班完成','Forecast pcs'),f0(c.z),['openN.present','openN.avg'],B('件','pcs'))+kp(B('缺勤合计','Absent total'),f0(c.abs),['openN.abs.Lyneer','openN.abs.WFE','openN.abs.GS','openN.abs.Central','openN.abs.EMEC'])+'</div>'+nightDetail()+preBlock('open')+cardFoot('open')+'</section>';
  }else{
   var o=openCalc(),S=o.slot,P='open.'+S+'.';
-  h+='<section class="rpt-card">'+cardHead('open',B('开班（'+S+' · '+SLOT_T[S]+'）','Open ('+S+' · '+SLOT_T[S]+')'),rbadge(o.risk))
+  h+='<section class="rpt-card">'+cardHead('open',B('开班（'+S+' · '+SLOT_T[S]+'）','Open ('+S+' · '+SLOT_T[S]+')'),rbadge(o.risk)+(isSampleSlot(S)?sampleTag():''))
    +'<div class="rpt-kps">'+kp(B('实到 / 应到','Present / due'),f0(o.present)+' / '+f0(o.due),[P+'present',P+'due'])+kp(B('预计白班件数','Forecast pcs'),f0(o.pieces),[P+'k',P+'k7',P+'G',P+'N',P+'ppo',P+'mode'],B('预测单量 ','orders ')+f0(o.fc))+kp(B('应需 / 缺口人数','Need / gap'),o.need+' / '+(o.gap>0?'+':'')+o.gap,[P+'uph',P+'present'])+kp(B('需求支援工时','Support hours'),o.hours>0?f0(o.hours)+'h':B('无需支援','none'),[P+'G',P+'k',P+'N',P+'uph',P+'present'])+'</div>'
    +'<div class="hint">'+(o.mode==='new'?B('新口径：今天总单量 = G×k = ','New: day total = G×k = ')+f0(o.total)+' · '+B('剩余单量 = 预测 − 已完成 = ','remaining = forecast − done = ')+f0(o.remOrders)+' · '+B('剩余件数≈ ','remaining pcs ≈ ')+f0(o.remPieces):B('旧口径：G×近7天比例−N = ','Old: G×7d ratio−N = ')+f0(o.fc))+'</div>'
    +preBlock('open')+cardFoot('open')+'</section>';
@@ -2653,6 +2766,7 @@ function panel(){
   +'<label class="lbl">'+B('Lead 名称（记录“谁改的”）','Lead name (for “edited by”)')+'</label><input type="text" id="rptLead" value="'+esc(lsG(K.lead,''))+'" placeholder="Lead" autocomplete="off" maxlength="30">'
   +'<label class="lbl" style="margin-top:10px">'+B('自动评估 Webhook URL（正式版调用）','Auto-assessment Webhook URL (used in production)')+'</label><div style="display:flex;gap:8px"><input type="text" id="rptHook" value="'+esc(hook)+'" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" inputmode="url"><button class="rpt-btn" data-act="hookSave">'+B('保存','Save')+'</button></div><div class="hint" id="rptHookMsg"></div>'
   +'<div class="hint" style="margin-top:8px">⏱ '+B('每 2 小时自动评估：','Every 2h: ')+SCHEDULE.join(' / ')+'（'+B('纽约时间','NY time')+'）</div>'
+  +'<div class="hint" style="margin-top:8px">⚡ '+B('一键更新后端：','One-tap update backend: ')+(isHttpUrl(String(syncCfg().webhookUrl||'').trim())?B('已配置 webhook','webhook configured'):B('未接入（等待后端）','not connected (waiting for backend)'))+' · '+B('报表云端：','Reports cloud: ')+(isHttpUrl(String(syncCfg().appsScriptUrl||'').trim())?B('已配置','configured'):B('本地模式','local mode'))+'<br><span class="muted">window.MCO1_SYNC_CONFIG = { webhookUrl, appsScriptUrl }</span></div>'
   +'<div class="rpt-chips"><button class="rpt-btn" data-act="json">{ } '+B('粘贴 / 导出 JSON','Paste / export JSON')+'</button></div>'
   +'<div class="hint" style="margin-top:8px">'+B('数据与调整目前仅存在本浏览器（rpt.* 本地键，与 PDA 数据隔离）；同一浏览器的多个标签页会即时同步。接入 Apps Script 后可全员同步。','Data and adjustments currently live only in this browser (rpt.* keys, isolated from PDA data); other tabs sync instantly. All-user sync arrives with Apps Script.')+'</div>'
   +'</div></details>';
@@ -2905,6 +3019,7 @@ function applyJson(dry){
 function setView(v){if(v==='noon')nsub='sum';view=v;lsS(K.view,v);lsS(K.viewAt,Date.now());closePanel();renderAll();window.scrollTo(0,0)}
 function setShift(s){shift=s;lsS(K.shift,s);slotSync();renderAll()}
 function setSlot(S){if(SLOTS.indexOf(S)<0)return;oslot=S;shift=S==='9PM'?'night':'day';lsS(K.slot,S);lsS(K.shift,shift);renderAll()}
+window.__rptOpenSync=function(){gopen.sync=true;renderAll();openPanel()};
 function openPanel(){$('#rptPanel').classList.add('open');$('#rptBd').classList.add('on')}
 function closePanel(){$('#rptPanel').classList.remove('open');$('#rptBd').classList.remove('on')}
 function setZone(z){
@@ -2912,6 +3027,7 @@ function setZone(z){
  document.body.classList.toggle('rpt-on',z==='rpt');
  $('#rptRoot').classList.toggle('hide',z!=='rpt');$('#rptSyncTag').classList.toggle('hide',z!=='rpt');
  zoneLabels();window.scrollTo(0,0);
+ if(window.__pdaSyncUI)window.__pdaSyncUI();
  if(z==='rpt')renderAll();
 }
 function zoneLabels(){
@@ -2963,6 +3079,7 @@ $('#rptRoot').addEventListener('click',function(e){
  else if(a==='copy')doCopy(b.dataset.v,false);
  else if(a==='copyNote')doCopy(b.dataset.v,true);
  else if(a==='gen')runGen();
+ else if(a==='sync')runSync(b.dataset.t);
  else if(a==='json')openJson();
  else if(a==='hookSave')saveHook();
  else if(a==='panelOpen')openPanel();
@@ -3014,6 +3131,8 @@ window.addEventListener('storage',function(e){
 setInterval(function(){if(zone==='rpt'&&!gen.busy)renderStrip()},30000);
 
 /* ---------- init ---------- */
+function setZH(){var z=$('#rptZoneBar');if(z)document.documentElement.style.setProperty('--zh',z.offsetHeight+'px')}
+window.addEventListener('resize',setZH);
 (function(){
  var m=nyParts().min,sv=lsG(K.view,null),at=+lsG(K.viewAt,0)||0;
  if(sv&&VIEWS.indexOf(sv)>=0&&Date.now()-at<3*3600*1000){view=sv;shift=lsG(K.shift,suggestShift(m))==='night'?'night':'day'}
@@ -3023,6 +3142,7 @@ setInterval(function(){if(zone==='rpt'&&!gen.busy)renderStrip()},30000);
  var z=lsG(K.zone,'rpt'),h=(location.hash||'').toLowerCase();
  if(h==='#pda')z='pda';else if(h==='#rpt')z='rpt';
  setZone(z==='pda'?'pda':'rpt');
+ setZH();setTimeout(setZH,300);
  window.scrollTo(0,0);
 })();
 })();
