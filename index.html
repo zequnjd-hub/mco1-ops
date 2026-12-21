@@ -2750,13 +2750,23 @@ function briefRem(x,p){
  if(en)return r+' orders left'+(x.parts?'':(pc!=null?' ('+pc+' pcs)':' (- pcs)'));
  return '剩余 '+r+' 单'+(x.parts?'':('（'+(pc!=null?pc:'-')+' 件）'));
 }
+/* Shipping risk in 省略版: Shipping ETA >= 30 min later than Packing ETA => 有风险; missing either ETA => '-' (never guessed) */
+function shipVsPackRisk(c){
+ var sf=c.pos.ship.fin,pf=c.pos.pack.fin;
+ if(!isNum(sf)||!isNum(pf))return null;
+ return (sf-pf)>=30-1e-9;
+}
 function noonBriefText(){
  var c=noonCalc(),en=lang==='en';
- var L=[en?'[MCO1 Day Risk Assessment · Brief]':'【MCO1出库白班风险评估 简版】',(en?'Time: ':'【时间】：')+dots(selDate)+' '+eff('noon.now')];
- POS.forEach(function(p){
+ var L=[en?'[MCO1 Day Risk Assessment]':'【MCO1出库白班风险评估】',(en?'Time: ':'【时间】：')+dots(selDate)+' '+eff('noon.now')];
+ ['pick','pack'].forEach(function(p){
   var x=c.pos[p],fin=x.fin!=null?min2hm(x.fin):'-';
   L.push(PN[p]+(en?': ':'：')+briefRem(x,p)+(en?(', ETA '+fin):('，预计 '+fin+' 完成')));
  });
+ var sh=c.pos.ship,rk=shipVsPackRisk(c),sep=en?': ':( '：');
+ var line='Shipping'+sep+briefRem(sh,'ship');
+ if(isNum(sh.rem))line+=(en?', ':'，')+(rk==null?'-':(rk?(en?'At Risk':'有风险'):(en?'No Risk':'无风险')));
+ L.push(line);
  return L.join('\n');
 }
 function noonShownText(){return riskVer==='brief'?noonBriefText():noonText()}
@@ -3248,7 +3258,8 @@ function copyDept(p){
  });
 }
 function doCopy(v,withNote){
- var txt=reportText(v)+(withNote?noteLine(v):''),tv=v==='overview'?target().v:v,n=adjKeysCount(viewKeys(tv)),title=reportTitle(v);
+ var briefNoon=riskVer==='brief'&&(v==='noon'||(v==='overview'&&target().v==='noon'&&target().shift!=='night'));
+ var txt=reportText(v)+((withNote&&!briefNoon)?noteLine(v):''),tv=v==='overview'?target().v:v,n=adjKeysCount(viewKeys(tv)),title=reportTitle(v);
  var ai=ageInfo(reportAsof(v).asof);
  copyText(txt).then(function(ok){
   if(!ok){toast(B('复制失败，请在预览里手动选中复制','Copy failed — select the text manually'),4000);var pv=$('#rptPv');if(pv)pv.open=true;return}
