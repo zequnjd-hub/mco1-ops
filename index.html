@@ -3305,7 +3305,7 @@ function panel(){
  var h='<div class="rpt-ph">⚙ '+B('调人 / 系数设置','Headcount & Settings')+'<button class="rpt-btn rpt-x" data-act="panelClose" aria-label="Close">✕</button></div>';
  h+='<div class="hint">'+B('常规调人在上方；低频系数收在底部折叠区。改动即时重算并同步。','Routine headcount on top; daily coefficients folded below. Changes sync instantly.')+'</div>';
  var pgs=groupsFor(view);
- if(view==='noon')pgs=nsub==='sum'?['people','swapG','overall','risk','noonText'].map(function(id){return GROUPS.filter(function(g){return g.id===id})[0]}):[];
+ if(view==='noon')pgs=nsub==='sum'?['people','overall','risk','noonText']/* T-136b: 人数 group already nests ⇄ 调岗; drop swapG to avoid duplicate */.map(function(id){return GROUPS.filter(function(g){return g.id===id})[0]}):[];
  var LOW_IDS={overall:1,risk:1,openFc:1,uph:1,tgt:1};
  var hiG=pgs.filter(function(g){return g&&!LOW_IDS[g.id]&&g.id!=='noonText'});
  var loG=pgs.filter(function(g){return g&&LOW_IDS[g.id]});
