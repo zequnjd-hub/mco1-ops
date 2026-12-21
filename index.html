@@ -240,11 +240,35 @@ body.rpt-on{padding-bottom:30px}
 .rpt-subnav button.on{background:#fff;color:var(--pr);box-shadow:0 1px 3px rgba(0,0,0,.15)}
 .rpt-subnav .rpt-sp{flex:1;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mu);min-width:0}
 .rpt-subnav .rpt-sp .rpt-seg button{min-height:36px;padding:0 14px}
-.rpt-grid{display:grid;grid-template-columns:minmax(0,1fr) 430px;gap:14px;align-items:start}
-@media(max-width:1000px){.rpt-grid{grid-template-columns:minmax(0,1fr) 370px}}
-.rpt-panel{background:#fff;border:1px solid var(--bd);border-radius:var(--r);position:sticky;top:64px;max-height:calc(100vh - 80px);overflow:auto;padding:12px}
+.rpt-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
+.rpt-panel{background:#fff;border:1px solid var(--bd);position:fixed;top:0;right:0;bottom:0;width:440px;max-width:92vw;max-height:100vh;overflow:auto;padding:14px 14px 28px;z-index:250;border-radius:16px 0 0 16px;box-shadow:-8px 0 28px rgba(15,23,42,.18);transform:translateX(106%);transition:transform .2s ease}
+.rpt-panel.open{transform:translateX(0)}
+.rpt-bd.on{display:block;position:fixed;inset:0;background:rgba(20,26,40,.42);z-index:240}
 .rpt-ph{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;margin-bottom:8px}
-.rpt-ph .rpt-x{margin-left:auto;display:none}
+.rpt-ph .rpt-x{margin-left:auto;display:inline-flex}
+.rpt-updg{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}
+.rpt-upd.ppl{background:linear-gradient(135deg,#0d9488,#0891b2)}
+.rpt-upd.wrk{background:linear-gradient(135deg,#3370ff,#6a4cff)}
+.rpt-morew{position:relative;display:inline-flex;align-items:center}
+.rpt-morebtn{min-height:36px;padding:0 11px;border-radius:999px;border:1px solid var(--bd);background:#fff;font-weight:700;font-size:13px;color:var(--tx);cursor:pointer;white-space:nowrap}
+.rpt-morebtn:hover{border-color:var(--pr);color:var(--pr)}
+.rpt-morepop{position:absolute;top:calc(100% + 6px);right:0;width:270px;background:#fff;border:1px solid var(--bd);border-radius:12px;box-shadow:0 12px 30px rgba(15,23,42,.16);padding:10px;z-index:300;display:flex;flex-direction:column;gap:8px}
+.rpt-morepop.hide{display:none}
+.rpt-morepop .lbl{margin:0 0 3px;font-size:12px;color:var(--mu);font-weight:700;display:block}
+.rpt-morepop input[type="text"]{width:100%;min-height:36px;padding:4px 9px;border:1px solid var(--bd);border-radius:8px;font-size:13.5px}
+.rpt-morepop .rpt-mbtn{width:100%;min-height:38px;padding:0 10px;border:1px solid var(--bd);background:#f8fafc;border-radius:8px;font-weight:700;font-size:13px;color:var(--tx);cursor:pointer;text-align:left;display:flex;align-items:center;gap:8px}
+.rpt-morepop .rpt-mbtn:hover{border-color:var(--pr);color:var(--pr);background:#f0f6ff}
+.rpt-morepop .rpt-mbtn.danger{color:var(--rd);border-color:#f3c0c0;background:#fff7f7}
+.rpt-morepop .rpt-mbtn:disabled{opacity:.45;cursor:not-allowed}
+.rpt-morepop .rpt-mrow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:4px;border-top:1px solid var(--bd)}
+#pdaTop .brand,#pdaTop #upShort,#pdaTop #syncRefresh{display:none!important}
+.tu-kps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0}
+@media(max-width:760px){.tu-kps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tu-kp{background:#f8fafc;border:1px solid var(--bd);border-radius:10px;padding:8px 10px}
+.tu-kp .k{font-size:11.5px;color:var(--mu);font-weight:700}
+.tu-kp .v{font-size:18px;font-weight:800;color:var(--tx);margin-top:2px;line-height:1.2}
+.tu-kp .v.bad{color:var(--rd)}.tu-kp .v.ok{color:var(--gr)}
+.tu-kp .sub{font-size:11.5px;color:var(--mu);margin-top:2px}
 .rpt-card{background:var(--card);border:1px solid var(--bd);border-radius:var(--r);padding:14px;margin-bottom:12px}
 .rpt-ch{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
 .rpt-ch h3{margin:0;font-size:16px}
@@ -264,7 +288,7 @@ body.rpt-on{padding-bottom:30px}
 .rpt-kp b{display:block;font-size:22px;line-height:1.25;font-variant-numeric:tabular-nums}
 .rpt-kp i{display:block;font-style:normal;font-size:11px;color:var(--mu)}
 .rpt-kp.adj{border-left:4px solid var(--am);background:var(--aml)}
-.rpt-kp.adj:after{content:"已调整";position:absolute;right:6px;top:6px;font-size:10px;font-weight:700;color:var(--am)}
+.rpt-kp.adj{border-color:#e5d2a4}
 body.rpt-en .rpt-kp.adj:after{content:"Adjusted"}
 .rpt-kps.big b{font-size:26px}
 .rpt-pre{background:#f4f6fa;border:1px solid var(--bd);border-radius:8px;padding:10px 12px;margin:0;font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,"PingFang SC","Microsoft YaHei",monospace;white-space:pre-wrap;word-break:break-all;max-height:420px;overflow:auto;user-select:text}
@@ -414,7 +438,7 @@ details.rpt-pv>summary{cursor:pointer;font-weight:700;font-size:13px;color:var(-
  #rptRoot{padding:10px}
  .rpt-grid{grid-template-columns:1fr}
  .rpt-subnav .rpt-seg.rpt-vsw{display:none}
- .rpt-panel{position:fixed;left:0;right:0;bottom:0;top:auto;max-height:75vh;z-index:250;border-radius:16px 16px 0 0;transform:translateY(105%);transition:transform .22s;box-shadow:0 -10px 40px rgba(0,0,0,.3);padding-bottom:30px}
+ .rpt-panel{position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;max-width:none;max-height:78vh;z-index:250;border-radius:16px 16px 0 0;transform:translateY(105%);transition:transform .22s;box-shadow:0 -10px 40px rgba(0,0,0,.3);padding-bottom:30px}
  .rpt-panel.open{transform:translateY(0)}
  .rpt-ph .rpt-x{display:inline-flex}
  .rpt-bd.on{display:block;position:fixed;inset:0;background:rgba(20,26,40,.45);z-index:240}
@@ -2047,7 +2071,7 @@ var NOSLOT={due:null,present:null,absent:null,G:null,night_N:null,k:null,k7:null
 var DEF_DATA={v:4,date:null,shift:'day',asof:null,source:'暂无数据',
  day_report:{G:null,I:null,J:null,L:null,M:null,P:null,att:{due:null,present:null},hours:null,pre_fail:null,unwave:null,asof:null,source:'暂无数据'},
  night_report:{N:null,pieces:null,hours:null,due:null,present:null,date_range:null,asof:null,source:'暂无数据'},
- open:{cache:{tt_forecast_E:null,dashboard_init_G:null,night_orders_N:null},slots:{'06:15':clone0(NOSLOT),'07:15':clone0(NOSLOT),'08:15':clone0(NOSLOT)}},
+ open:{cache:{tt_forecast_E:null,dashboard_init_G:null,night_orders_N:null},slots:{'07:15':clone0(NOSLOT),'08:15':clone0(NOSLOT),'live':clone0(NOSLOT)}},
  open_night:{ver:2,date:null,due:null,present:null,on_clock:null,late:null,absent:{Lyneer:null,WFE:null,GS:null,Central:null,EMEC:null},hours:null,avg_uph:null,
   roles:[],orgs:[],asof:null,source:'暂无数据'},
  noon:{now:null,present_all:null,day_eff:null,people:{pick:null,pack:null,ship:null},support:{ib:{pick:null,pack:null,ship:null},inv:{pick:null,pack:null,ship:null}},
@@ -2079,11 +2103,15 @@ function normOpenSlots(o){
  if(!o||typeof o!=='object')return;
  if(!o.slots||typeof o.slots!=='object'||Array.isArray(o.slots))o.slots={};
  var sl=o.slots;
- /* v13: 06:15 / 07:15 / 08:15. Legacy 06:10|7AM -> 06:15, 07:10|8AM -> 07:15, only when the legacy slot holds real data */
- [['06:15',['06:10','7AM']],['07:15',['07:10','8AM']],['08:15',[]]].forEach(function(p){var N=p[0];
+ /* T-136: 3 slots = 07:15 (fixed) / 08:15 (fixed) / live (post-08:15 live) */
+ [['07:15',['07:10','8AM']],['08:15',[]],['live',[]]].forEach(function(p){var N=p[0];
   if(!slotReal(sl[N])){for(var i=0;i<p[1].length;i++){var L=p[1][i];if(slotReal(sl[L])){sl[N]=sl[L];break}}}
   p[1].forEach(function(L){delete sl[L]});
   if(!sl[N]||typeof sl[N]!=='object')sl[N]=clone0(NOSLOT)});
+ if(!slotReal(sl.live)&&slotReal(sl['08:15'])&&sl['08:15'].asof){
+  var m08=hm2min(tsHM(sl['08:15'].asof));
+  if(m08!=null&&m08>=505)sl.live=clone0(sl['08:15']);
+ }
 }
 var OPEN_F=['due','present','absent','G','night_N','k','k7','pcs_per_order','done','day_uph','support','asof','source'];
 function migrate(d){
@@ -2186,11 +2214,11 @@ var SHIFT_MARK='v10-shift';/* v10: top 白班/夜班 toggle = single global shif
 function tabsFor(){return shift==='night'?['overview','open','report']:['overview','open','noon','report']}
 function rv(){return shift==='night'?'night':'day'}/* report view resolves to the active shift */
 var VN={overview:['总览','Overview','📊','总览','Home'],open:['开班','Open','🧑‍🤝‍🧑','开班','Open'],noon:['风险评估','Risk assessment','⚠️','风险评估','Risk'],day:['白班日报','Day report','☀️','白班日报','Day'],night:['夜班日报','Night report','🌙','夜班日报','Night'],report:['日报','Shift report','📋','日报','Report']};
-/* v13: slot keys = run times (ET): 白班开班 06:15 / 07:15 / 08:15, 夜班开班 21:10 */
-var DSLOTS=['06:15','07:15','08:15'],NSLOT='21:10',SLOTS=['06:15','07:15','08:15','21:10'],LEGACY_SLOT={'7AM':'06:15','06:10':'06:15','8AM':'07:15','07:10':'07:15','9PM':'21:10'},LEGACY_OF={'06:15':['06:10','7AM'],'07:15':['07:10','8AM'],'08:15':[]};
+/* T-136: 3 day opening slots: 07:15 (fixed), 08:15 (fixed), live (08:15 后实时); night: 21:10 */
+var DSLOTS=['07:15','08:15','live'],NSLOT='21:10',SLOTS=['07:15','08:15','live','21:10'],LEGACY_SLOT={'7AM':'07:15','06:10':'07:15','06:15':'07:15','8AM':'07:15','07:10':'07:15','9PM':'21:10'},LEGACY_OF={'07:15':['07:10','8AM'],'08:15':[],'live':[]};
 function normSlot(S){return LEGACY_SLOT[S]||S}
-function slotLabel(S){return S}
-var gopen={people:true,dayData:true,nightData:true,openAtt:true,openFc:false};
+function slotLabel(S){return S==='live'?B('08:15 后实时','Post-08:15 Live'):(S==='07:15'?B('07:15（固定）','07:15 (fixed)'):(S==='08:15'?B('08:15（固定）','08:15 (fixed)'):S))}
+var gopen={people:true,dayData:true,nightData:true,openAtt:true,openFc:false,coeffs:false,noonText:false,log:false,swap:false};
 var swp={from:'pick',to:'pack',n:1};
 var pvOpen=null;
 
@@ -2550,14 +2578,13 @@ function nightText(){
  var c=nightCalc();
  return ['【MCO1出库夜班班次报告】: ','【时间】：'+c.range,'【出勤情况】：应到人数'+f0(c.due)+'人 实到'+f0(c.present)+'人','','完成单量：'+f0(c.N),'完成件量：'+f0(c.pieces),'总工时：'+f2(c.hours),'UPH：'+f2(c.uph),'PPH：'+f2(c.pph)].join('\n');
 }
-function absText(pre){
- var L=ensureAgencyFields(),a=[],miss=false,known=false;
- L.forEach(function(c){var v=FD[pre+'.'+c]?eff(pre+'.'+c):null;if(isNum(v)){known=true;if(v>0)a.push(c+' '+f0(v)+'人')}else if(AGENCY_BASE.indexOf(c)>=0)miss=true});
- if(a.length)return a.join('，');
- if(pre==='openN.abs')return (miss||!known)?'-':'无';
- return known?'无':'Lyneer -人，WFE -人，GS -人';
+function absText(pre,sep){
+ var L=ensureAgencyFields(),a=[],known=false;
+ L.forEach(function(c){var v=FD[pre+'.'+c]?eff(pre+'.'+c):null;if(isNum(v)){known=true;if(v>0)a.push(c+' '+f0(v)+(sep===' · '?'':'人'))}});
+ if(a.length)return a.join(sep||'，');
+ return known?'无':'-';
 }
-function autoDaySlot(m){if(m==null)m=nyParts().min;return m<420?'06:15':(m<480?'07:15':'08:15')}/* <07:00 ET -> 06:15, 07:00-07:59 -> 07:15, >=08:00 -> 08:15 */
+function autoDaySlot(m){if(m==null)m=nyParts().min;return m<480?'07:15':(m<=495?'08:15':'live')}/* <08:00 -> 07:15, 08:00-08:15 -> 08:15, >08:15 -> live */
 function curSlot(sh){return (sh||shift)==='night'?NSLOT:daySlot()}
 function daySlot(){return DSLOTS.indexOf(oslot)>=0?oslot:autoDaySlot()}
 function slotSync(){/* keep oslot consistent with shift (9PM <=> night) */
@@ -2598,9 +2625,12 @@ var syn={busy:false,type:'',msg:'',kind:''};
 function curShift(){return shift==='night'?'night':'day'}
 function syncType(){return curShift()}/* v10: ⚡ always refreshes the active shift (+ selected date) */
 function updBtn(){
- var t=syncType();
- if(pullBusyNow())return '<button class="rpt-upd busy" data-act="sync" data-t="'+t+'" aria-busy="true"><span class="rpt-spin"></span>'+B('更新中…','Updating…')+'</button>';/* v14: not disabled, so a tap shows 正在获取，请等待 */
- return '<button class="rpt-upd" data-act="sync" data-t="'+t+'">⚡ '+B('更新数据','Update')+'</button>';
+ if(pullBusyNow()){
+  var bt=syn.type==='people'?B('更新人数中…','Updating headcount…'):(syn.type==='workload'?B('更新单/件数中…','Updating orders/pcs…'):B('更新中…','Updating…'));
+  return '<div class="rpt-updg"><button class="rpt-upd busy" data-act="sync" data-t="'+(syn.type||syncType())+'" aria-busy="true"><span class="rpt-spin"></span>'+bt+'</button></div>';
+ }
+ if(shift==='night')return '<div class="rpt-updg"><button class="rpt-upd wrk" data-act="sync" data-t="night">🌙 '+B('更新夜班','Update Night')+'</button></div>';
+ return '<div class="rpt-updg"><button class="rpt-upd ppl" data-act="sync" data-t="people" title="'+B('只拉 OBP：刷新 08:15 后实时出勤、各岗人数和工时，不动 WMS 单/件数','OBP only: refreshes headcount, live attendance & hours without touching WMS')+'">👥 '+B('更新人数','Headcount')+'</button><button class="rpt-upd wrk" data-act="sync" data-t="workload" title="'+B('只拉 WMS：刷新剩余工作量、拣选单张数和完成单/件数，不覆盖人数','WMS only: refreshes remaining orders/pieces & pick lists without overwriting headcount')+'">📦 '+B('更新单/件数','Orders/Pcs')+'</button></div>';
 }
 function synSet(type,kind,msg,busy){syn.type=type;syn.kind=kind;syn.msg=msg;syn.busy=!!busy;renderAll()}
 function applyRemote(j){
@@ -2619,7 +2649,7 @@ function runSync(type){
 function runSyncLocked(type,lockId){
  var cfg=syncCfg(),appsUrl=String(cfg.appsScriptUrl||'').trim(),hook=String(cfg.webhookUrl||'').trim();
  var useApps=isHttpUrl(appsUrl),useHook=!useApps&&isHttpUrl(hook);/* webhook is a fallback ONLY when no Apps Script URL */
- var slot=view==='open'?curSlot():curShift();type=curShift();
+ var slot=view==='open'?curSlot():curShift();type=(type==='people'||type==='workload'||type==='night'||type==='day'||type==='open'||type==='noon')?type:curShift();
  if(!useApps&&!useHook){
   /* not connected: just re-read local / cloud cache, no error */
   try{data=Store.loadData();shared=Store.loadShared()}catch(e){}
@@ -2628,6 +2658,7 @@ function runSyncLocked(type,lockId){
  }
  synSet(type,'run',B('正在请求最新数据…','Requesting latest data…'),true);
  var beforeAt=+lsG(K.dataAt,0)||0;
+ var beforePpl=dd('people_asof','')||'',beforeWrk=dd('workload_asof','')||'';
  var target_=useApps?appsUrl:hook;
  var body=JSON.stringify(useApps?{action:'trigger_refresh',reportType:type,slot:slot,shift:curShift(),date:selDate}:{reportType:type,slot:slot});
  var post=new Promise(function(res){
@@ -2646,7 +2677,10 @@ function runSyncLocked(type,lockId){
    function next(i){if(i<n)setTimeout(function(){once(i+1)},2000);else res(false)}
    function once(i){
     try{fetch(appsUrl+(appsUrl.indexOf('?')<0?'?':'&')+'action=get_reports&t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
-     if(j&&j.ok!==false&&j.data&&typeof j.data==="object"&&(+j.dataAt||0)>beforeAt){try{Store.onRemote(j)}catch(e){}res(true)}else next(i)
+     var bd=j&&j.data&&j.data.byDate&&j.data.byDate[selDate]||j&&j.data||{};
+     var pNew=type==='people'&&bd.people_asof&&bd.people_asof!==beforePpl;
+     var wNew=type==='workload'&&bd.workload_asof&&bd.workload_asof!==beforeWrk;
+     if(j&&j.ok!==false&&j.data&&typeof j.data==="object"&&((+j.dataAt||0)>beforeAt||pNew||wNew)){try{Store.onRemote(j)}catch(e){}res(true)}else next(i)
     },function(){next(i)})}catch(e){next(i)}
    }
    once(1);
@@ -2679,11 +2713,32 @@ function openCalc(S){
  o.risk=o.hours==null?'pend':(o.hours<=0?'low':(o.hours<=16?'mid':'high'));
  return o;
 }
+function openLiveRolesText(S){
+ var sl=dd('open.slots.'+S,null)||{},roles=Array.isArray(sl.roles)?sl.roles:[];
+ var order=['Pick','Pack','Rebin','Shipping','Waterspider'],map={};
+ roles.forEach(function(r){if(Array.isArray(r)&&r[0])map[r[0]]=r[1]});
+ if(!roles.length)return '-';
+ return order.map(function(n){return n+' '+f0(map[n]!=null?map[n]:0)}).join(' · ');
+}
 function openDayText(){
- var slot=curSlot()===NSLOT?daySlot():curSlot(),c=openCalc(slot),P='open.'+slot+'.';
- var fc='【单量预测】预计白班'+f0(c.pieces)+'件，'+rtxt(c.risk)+(c.risk==='pend'?'':'，'+(c.risk==='low'?'无需支援':'需求'+f0(c.hours)+'工时支援'));
- if(eff(P+'supOn'))fc+='，目前要到'+f0(eff(P+'supN'))+'人支援 '+eff(P+'supT')+'到达';
- return ['【MCO1出库早班班次报告】','【时间】：'+dots(selDate),'【出勤情况】 '+slot+'应到人数 '+f0(c.due)+' 人 实到 '+f0(c.present)+' 人','【缺勤】'+absText(P+'abs'),fc].join('\n');
+ var slot=curSlot()===NSLOT?daySlot():curSlot(),c=openCalc(slot),P='open.'+slot+'.',sl=dd('open.slots.'+slot,null)||{};
+ var absCnt=isNum(c.due)&&isNum(c.present)?Math.max(0,c.due-c.present):null;
+ if(slot==='live'){
+  var hm=sl.asof?tsHM(sl.asof):nyParts().hm;
+  return [
+   '【MCO1出库白班实时出勤】',
+   '【时间】：'+dots(selDate)+' '+hm,
+   '应到：'+f0(c.due)+'人 ｜ 实到：'+f0(c.present)+'人 ｜ 缺勤：'+f0(absCnt)+'人',
+   '在岗分布：'+openLiveRolesText('live'),
+   '缺勤中介：'+absText(P+'abs',' · ')
+  ].join('\n');
+ }
+ return [
+  '【MCO1出库早班开班出勤（'+slot+'）】',
+  '【时间】：'+dots(selDate)+' '+slot,
+  '应到：'+f0(c.due)+'人 ｜ 实到：'+f0(c.present)+'人 ｜ 缺勤：'+f0(absCnt)+'人',
+  '缺勤中介：'+absText(P+'abs',' · ')
+ ].join('\n');
 }
 function openNightCalc(){var o={due:eff('openN.due'),present:eff('openN.present'),avg:eff('openN.avg')};o.abs=0;ensureAgencyFields().forEach(function(c){var v=FD['openN.abs.'+c]?eff('openN.abs.'+c):null;if(!isNum(v)&&AGENCY_BASE.indexOf(c)<0)return;if(!isNum(v))o.abs=null;else if(o.abs!=null)o.abs+=v});o.z=isNum(o.present)&&isNum(o.avg)?o.present*o.avg*8:null;return o}
 function openNightText(){
@@ -2839,8 +2894,8 @@ function noonShownText(){return riskVer==='brief'?noonBriefText():noonText()}
 function openKeys(){
  if(shift==='night')return {att:['openN.due','openN.present'].concat(ensureAgencyFields().map(function(c){return 'openN.abs.'+c})),fc:['openN.avg']};
  var P='open.'+daySlot()+'.';
- return {att:[P+'due',P+'present'].concat(ensureAgencyFields().map(function(c){return P+'abs.'+c}),['open.link']),
-  fc:[P+'mode',P+'k',P+'k7',P+'ppo',P+'G',P+'N',P+'done',P+'uph',P+'supOn',P+'supN',P+'supT']};
+ return {att:[P+'due',P+'present'].concat(ensureAgencyFields().map(function(c){return P+'abs.'+c})),
+  fc:[P+'k',P+'ppo',P+'G',P+'N',P+'done',P+'uph',P+'supOn',P+'supN',P+'supT']};
 }
 function peopleKeys(){var a=[];POS.forEach(function(p){a.push('noon.people.'+p,'noon.ib.'+p,'noon.inv.'+p)});return a}
 var GROUPS=[
@@ -2858,7 +2913,11 @@ var GROUPS=[
  {id:'openAtt',views:['open'],t:['出勤与缺勤','Attendance & absence'],slotT:1,keys:function(){return openKeys().att}},
  {id:'openFc',views:['open'],t:['单量预测 / 支援','Forecast / support'],slotT:1,keys:function(){return openKeys().fc}}
 ];
-function groupsFor(v){if(v==='report')v=rv();return GROUPS.filter(function(g){return g.views.indexOf(v)>=0})}
+function groupsFor(v){
+ if(v==='report')v=rv();
+ if(v==='overview'&&shift==='night')return GROUPS.filter(function(g){return g.id==='nightData'});
+ return GROUPS.filter(function(g){return g.views.indexOf(v)>=0});
+}
 function viewKeys(v){var a=[];groupsFor(v).forEach(function(g){g.keys().forEach(function(k){if(a.indexOf(k)<0)a.push(k)})});return a}
 function target(){return {v:rv(),shift:shift}}
 function repOf(v){return v==='overview'?target().v:v}
@@ -2911,9 +2970,9 @@ function supSummary(c){
   +'<div class="s2">'+B('现场总人数：OB '+f0(c.OB)+' + 支援 '+c.SUP+' = <b>合计 '+f0(c.M)+' 人</b>','On site: OB '+f0(c.OB)+' + support '+c.SUP+' = <b>'+f0(c.M)+' total</b>')+'</div></div>';
 }
 function pcol(k,cls,tag){
- var adj=isAdj(k),o=FD[k];
+ var adj=isAdj(k);
  return '<div class="rpt-pcc '+cls+(adj?' adj':'')+'"><div class="rpt-pct"><span>'+tag+'</span>'+(adj&&cls==='ob'?'<small>'+B('自动 ','auto ')+f0(autoOf(k))+'</small>':'')+(adj?'<button class="rpt-rs2" data-act="reset" data-k="'+k+'" aria-label="reset">↺</button>':'')+'</div>'
-  +stepper(k)+'<div class="rpt-pcq">'+o.chips.map(function(c,i){return '<button data-act="chip" data-k="'+k+'" data-i="'+i+'">'+esc(c.t)+'</button>'}).join('')+'</div></div>';
+  +stepper(k)+'</div>';
 }
 function peopleCtl(p,c){
  var x=(c||noonCalc()).pos[p];
@@ -2922,10 +2981,7 @@ function peopleCtl(p,c){
 }
 function renderStrip(){
  var el=$('#rptStrip');if(!el)return;
- if(view!=='noon'){el.classList.add('hide');el.innerHTML='';return}
- var as_=reportAsof('noon').asof||dd('asof',null),ai=ageInfo(as_),at_=ai.txt;
- el.innerHTML='<span>'+B('自动评估 ','Auto-assess ')+SCHEDULE.map(function(x){return x.slice(0,2)}).join('/')+'</span><span>·</span><span title="'+B('纽约时间','New York time')+'">'+B('最近更新 ','Updated ')+'<b>'+esc(at_)+'</b></span>'+(cloudOn()?'<button class="rpt-btn" data-act="pull">🔄 '+B('刷新','Refresh')+'</button>':'');
- el.classList.remove('hide');
+ el.classList.add('hide');el.innerHTML='';
 }
 function viewOverview(){
  var h='';
@@ -2952,20 +3008,24 @@ function viewOverview(){
      +'<span class="s">'+f0(x.n)+B(' 人',' ppl')+' (OB '+f0(x.ob)+' + IB '+f0(x.ib)+' + INV '+f0(x.inv)+') · '+B('剩余 ','left ')+f0(x.rem)+B(' 单',' orders')+'</span></div>';
    }).join('')+'</div></section>';
   h+='<section class="rpt-card"><div class="rpt-ch"><h3>'+B('白班开班出勤（实到/应到）','Day opening attendance (present/due)')+'</h3></div><div class="rpt-mini">'
-   +DSLOTS.map(function(S){var q=slotNums(S);return kp(S,f0(q.present)+'/'+f0(q.due),['open.'+S+'.present','open.'+S+'.due'],null,['open','',S])}).join('')+'</div></section>';
+   +DSLOTS.map(function(S){var q=slotNums(S);return kp(slotLabel(S),f0(q.present)+'/'+f0(q.due),['open.'+S+'.present','open.'+S+'.due'],null,['open','',S])}).join('')+'</div></section>';
  }
  return h;
 }
 function rbadgeText(r){return RN[r][2]+' '+(r==='pend'?B('待拉数','Pending'):B(RN[r][0]+'风险',RN[r][1]))}
-function cardHead(v,title,badge,keys){
- var a=viewKeys(v),n=adjKeysCount(a),ai=ageInfo(reportAsof(v).asof);
- return '<div class="rpt-ch"><span class="rpt-dot '+ai.cls+'" title="'+esc(ai.txt)+'"></span><h3>'+esc(title)+'</h3>'+(badge||'')+(n?'<span class="rpt-adjb">'+B('已调整 '+n+' 项','Adjusted: '+n)+'</span>':'')+'</div>';
+function cardHead(v,title,badge){
+ var ai=ageInfo(reportAsof(v).asof);
+ return '<div class="rpt-ch"><span class="rpt-dot '+ai.cls+'" title="'+esc(ai.txt)+'"></span><h3>'+esc(title)+'</h3>'+(badge||'')+'</div>';
+}
+function copyBtnLabel(v){
+ if(v==='noon')return riskVer==='brief'?B('复制省略版','Copy brief'):B('复制详细版','Copy detailed');
+ return B('复制报告','Copy report');
 }
 function cardFoot(v){
- var ra=reportAsof(v),ai=ageInfo(ra.asof),le=lastEdit(),n=adjKeysCount(viewKeys(v));
+ var ra=reportAsof(v),ai=ageInfo(ra.asof);
  var warn=ai.stale?' ⚠ '+B('数据已超过60分钟','data older than 60 min'):'';
- return '<div class="rpt-foot"><div class="rpt-meta">'+B('更新于 ','Updated ')+esc(ai.txt)+' · '+B('来源：','Source: ')+esc(ra.source||'')+warn+(n&&le?' · '+B('已由 '+esc(le.by)+' 调整 '+n+' 项 '+nyParts(le.at).hm,'adjusted by '+esc(le.by)+': '+n+' · '+nyParts(le.at).hm):'')+'</div>'
-  +'<button class="rpt-copy2" data-act="copyNote" data-v="'+v+'">'+B('复制+调整备注','Copy + notes')+'</button><button class="rpt-copy" data-act="copy" data-v="'+v+'">📋 '+(v==='noon'?B('一键复制完整风险报告','Copy full risk report'):B('复制报告','Copy report'))+(n?' · '+B('已调整'+n+'项','adj '+n):'')+'</button></div>';
+ return '<div class="rpt-foot"><div class="rpt-meta">'+B('更新于 ','Updated ')+esc(ai.txt)+' · '+B('来源：','Source: ')+esc(ra.source||'')+warn+'</div>'
+  +'<button class="rpt-copy" data-act="copy" data-v="'+v+'">📋 '+copyBtnLabel(v)+'</button></div>';
 }
 function preBlock(v){
  var open=pvOpen==null?window.innerWidth>760:pvOpen;
@@ -3003,15 +3063,15 @@ function tuCalc(){
   if(r.need===0){r.primary=B('已完成','Done');r.kind='done'}
   else if(isNum(o.Hrem)&&o.Hrem<=0&&r.need!=null){r.primary=B('已超预算','Over budget');r.kind='over'}
   else if(isNum(o.Hrem)&&o.Hrem>0&&isNum(o.needAll)&&o.needAll>0&&isNum(r.need)&&isNum(r.n)&&r.n>0){
-   r.syncHrs=(o.Hrem*(r.need/o.needAll))/r.n;r.syncEnd=min2hm(o.now+r.syncHrs*60);r.kind='ok';
-   r.primary=B('≤ '+f1(r.syncHrs)+'h 内完成（'+r.syncEnd+' 前）','Finish within ≤ '+f1(r.syncHrs)+'h (by '+r.syncEnd+')');
+   r.syncPh=o.Hrem*(r.need/o.needAll);r.syncHrs=r.syncPh/r.n;r.syncEnd=min2hm(o.now+r.syncHrs*60);r.kind='ok';
+   r.primary=B('反推可用 '+f1(r.syncPh)+' 人时 / ≤ '+f1(r.syncHrs)+'h（'+r.syncEnd+' 前）','Avail '+f1(r.syncPh)+' ph / ≤ '+f1(r.syncHrs)+'h (by '+r.syncEnd+')');
   }
   if(isNum(o.Hrem)&&isNum(o.needAll)&&isNum(r.need)){
    r.soloBudget=o.Hrem-(o.needAll-r.need);
    if(r.need===0&&r.soloBudget>0){r.secondary=B('另两岗照常：已完成','Others as-is: done')}
    else if(r.soloBudget<=0){r.secondary=B('另两岗照常：已超预算','Others as-is: over budget')}
    else if(isNum(r.n)&&r.n>0){r.soloHrs=r.soloBudget/r.n;r.soloEnd=min2hm(o.now+r.soloHrs*60);
-    r.secondary=B('另两岗照常：最多 '+f1(r.soloHrs)+'h（'+r.soloEnd+' 前）','Others as-is: max '+f1(r.soloHrs)+'h (by '+r.soloEnd+')')}
+    r.secondary=B('另两岗照常：最多 '+f1(r.soloBudget)+' 人时 / '+f1(r.soloHrs)+'h（'+r.soloEnd+' 前）','Others as-is: max '+f1(r.soloBudget)+' ph / '+f1(r.soloHrs)+'h (by '+r.soloEnd+')')}
   }
  });
  return o;
@@ -3024,16 +3084,18 @@ function tuRemTxt(x,p){
  return B('剩余 '+f0(x.rem)+' 单（'+(pc!=null?pc:'-')+' 件）',f0(x.rem)+' orders ('+(pc!=null?pc:'-')+' pcs) left');
 }
 function targetUphCard(){
- var c=tuCalc(),tg=c.target;
- var h='<section class="rpt-card tu-card" id="tuCard"><div class="rpt-ch"><h3>'+B('目标全 OB UPH 反推','Target full-OB UPH')+'</h3></div>';
+ var c=tuCalc(),tg=c.target,d=dayCalc();
+ var hrs=function(v){return isNum(v)?f1(v)+B(' 人时',' ph'):'-'};
+ var bal=c.slack==null?'-':(c.slack>=0?B('富余 ','surplus ')+f1(c.slack)+B(' 人时',' ph'):B('超支 ','over ')+f1(-c.slack)+B(' 人时',' ph'));
+ var ibSub=isNum(d.ibX)&&d.ibX>0?B('已扣 IB ','Deducted IB ')+(+d.ibX.toFixed(2))+'h':B('OBP 净工时','OBP net hours');
+ var h='<section class="rpt-card tu-card" id="tuCard"><div class="rpt-ch"><h3>'+B('全天目标预算与反推工时','Full-day Target Budget & Reverse-Calc Hours')+'</h3>'+(c.over?'<span class="tu-badge">'+B('已超预算','Over budget')+'</span>':'')+'</div>';
  h+='<div class="tu-inrow"><label class="tu-lbl" for="tuUph">'+B('目标全 OB UPH','Target full-OB UPH')+'</label><div class="tu-st"><button type="button" class="tu-sb" data-tu="-1" aria-label="−">−</button><input class="tu-in" id="tuUph" inputmode="numeric" autocomplete="off" value="'+tg+'" aria-label="'+B('目标全 OB UPH','Target full-OB UPH')+'"><button type="button" class="tu-sb" data-tu="1" aria-label="+">+</button></div></div>';
- var hrs=function(v){return isNum(v)?f1(v):'-'};
- var bal=c.slack==null?'-':(c.slack>=0?B('富余 ','surplus ')+f1(c.slack):B('超支 ','over ')+f1(-c.slack));
- h+='<div class="tu-sum" id="tuSum">'+B('预计总件 ','Est. total pcs ')+'<b>'+f0(c.Ptotal)+'</b>'+B(' 件','')
-  +' · '+B('全 OB 剩余可用 ','Full-OB hours left ')+'<b>'+hrs(c.Hrem)+'</b>'+B(' 人时',' ph')
-  +' · '+B('当前预计需 ','Est. needed now ')+'<b>'+hrs(c.needAll)+'</b>'+B(' 人时',' ph')
-  +' · <b>'+bal+'</b>'+(c.slack!=null?B(' 人时',' ph'):'')
-  +(c.over?'<span class="tu-badge">'+B('已超预算','Over budget')+'</span>':'')+'</div>';
+ h+='<div class="tu-kps" id="tuSum">'
+  +'<div class="tu-kp"><div class="k">'+B('全天目标预算','Full-day budget')+'</div><div class="v">'+hrs(c.Hbudget)+'</div><div class="sub">'+B('预计总件 ','Est. total ')+f0(c.Ptotal)+B(' 件',' pcs')+'</div></div>'
+  +'<div class="tu-kp"><div class="k">'+B('已用净工时','Net hours used')+'</div><div class="v">'+hrs(c.Hspent)+'</div><div class="sub">'+ibSub+'</div></div>'
+  +'<div class="tu-kp"><div class="k">'+B('剩余可用预算','Remaining budget')+'</div><div class="v '+(c.over?'bad':(isNum(c.Hrem)&&c.Hrem>0?'ok':''))+'">'+hrs(c.Hrem)+'</div><div class="sub">'+B('目标预算 − 已用','Budget − used')+'</div></div>'
+  +'<div class="tu-kp"><div class="k">'+B('当前预计需 / 富余','Est. need / slack')+'</div><div class="v '+(c.slack!=null&&c.slack<0?'bad':(c.slack!=null?'ok':''))+'">'+hrs(c.needAll)+'</div><div class="sub">'+bal+'</div></div>'
+  +'</div>';
  h+='<div class="tu-rows">'+POS.map(function(p){var r=c.rows[p],x=r.x;
   return '<div class="tu-d" data-p="'+p+'"><div class="h"><b>'+PN[p]+'</b>'+tuRemTxt(x,p)+' · '+f0(r.n)+B(' 人',' staff')+'</div>'
    +'<div class="ln"><div class="p '+(r.kind==='over'?'bad':r.kind==='done'?'ok':'')+'">'+esc(r.primary)+'</div><div class="s">'+esc(r.secondary)+'</div></div></div>'}).join('')+'</div>';
@@ -3070,7 +3132,8 @@ function nightDetail(){
  if(isNum(n.due)&&n.due>0&&isNum(n.present))meta.push(B('到岗率 ','Attendance ')+(Math.round(n.present/n.due*1000)/10).toFixed(1)+'%');
  var abs=[];ensureAgencyFields().forEach(function(c){var v=n.absent&&n.absent[c];if(v>0)abs.push(c+' '+v+B('人',''))});
  if(meta.length)h+='<div class="hint" style="margin-top:8px">'+meta.map(esc).join(' · ')+(abs.length?' · '+B('缺勤机构：','Absent: ')+esc(abs.join('，')):'')+'</div>';
- if((Array.isArray(n.roles)&&n.roles.length)||(Array.isArray(n.orgs)&&n.orgs.length))h+='<div class="rpt-det"><div><b>'+B('岗位（实到/应到）','Roles (present/due)')+'</b>'+chips(n.roles)+'</div><div><b>'+B('机构（实到/应到）','Orgs (present/due)')+'</b>'+chips(n.orgs)+'</div></div>';
+ var hasR=Array.isArray(n.roles)&&n.roles.length,hasO=Array.isArray(n.orgs)&&n.orgs.length;
+ if(hasR||hasO)h+='<div class="rpt-det">'+(hasR?'<div><b>'+B('岗位（实到/应到）','Roles (present/due)')+'</b>'+chips(n.roles)+'</div>':'')+(hasO?'<div><b>'+B('机构（实到/应到）','Orgs (present/due)')+'</b>'+chips(n.orgs)+'</div>':'')+'</div>';
  return h;
 }
 function viewOpen(){
@@ -3080,10 +3143,15 @@ function viewOpen(){
   h+='<section class="rpt-card">'+cardHead('open',B('开班（21:10）','Open (21:10)'),'')
    +'<div class="rpt-kps">'+kp(B('21:10 实到 / 应到','21:10 present / due'),f0(c.present)+' / '+f0(c.due),['openN.present','openN.due'])+kp(B('近7天夜班件效','7d night pcs/h'),f1(c.avg),['openN.avg'])+kp(B('预计夜班完成','Forecast pcs'),f0(c.z),['openN.present','openN.avg'],B('件','pcs'))+kp(B('缺勤合计','Absent total'),f0(c.abs),['openN.abs.Lyneer','openN.abs.WFE','openN.abs.GS','openN.abs.Central','openN.abs.EMEC'])+'</div>'+nightDetail()+preBlock('open')+cardFoot('open')+'</section>';
  }else{
-  var o=openCalc(),S=o.slot,P='open.'+S+'.';
-  h+='<section class="rpt-card">'+cardHead('open',B('开班（'+slotLabel(S)+'）','Open ('+slotLabel(S)+')'),rbadge(o.risk)+(isSampleSlot(S)?sampleTag():''))
-   +'<div class="rpt-kps">'+kp(B('实到 / 应到','Present / due'),f0(o.present)+' / '+f0(o.due),[P+'present',P+'due'])+kp(B('预计白班件数','Forecast pcs'),f0(o.pieces),[P+'k',P+'k7',P+'G',P+'N',P+'ppo',P+'mode'],B('预测单量 ','orders ')+f0(o.fc))+kp(B('应需 / 缺口人数','Need / gap'),f0(o.need)+' / '+(o.gap>0?'+':'')+f0(o.gap),[P+'uph',P+'present'])+kp(B('需求支援工时','Support hours'),o.hours==null?'-':(o.hours>0?f0(o.hours)+'h':B('无需支援','none')),[P+'G',P+'k',P+'N',P+'uph',P+'present'])+'</div>'
-   +'<div class="hint">'+(o.mode==='new'?B('新口径：今天总单量 = G×k = ','New: day total = G×k = ')+f0(o.total)+' · '+B('剩余单量 = 预测 − 已完成 = ','remaining = forecast − done = ')+f0(o.remOrders)+' · '+B('剩余件数≈ ','remaining pcs ≈ ')+f0(o.remPieces):B('旧口径：G×近7天比例−N = ','Old: G×7d ratio−N = ')+f0(o.fc))+'</div>'
+  var o=openCalc(),S=o.slot,P='open.'+S+'.',absCnt=isNum(o.due)&&isNum(o.present)?Math.max(0,o.due-o.present):null,absAg=absText(P+'abs',' · ');
+  var isLive=S==='live';
+  h+='<section class="rpt-card">'+cardHead('open',B('开班 · '+slotLabel(S),'Open · '+slotLabel(S)),(isSampleSlot(S)?sampleTag():''))
+   +'<div class="rpt-kps">'
+   +kp(B('应到人数','Due'),f0(o.due),[P+'due'])
+   +kp(B('实到人数','Present'),f0(o.present),[P+'present'])
+   +kp(B('未出勤 / 缺勤','Absent'),f0(absCnt),[P+'due',P+'present'])
+   +kp(B('缺勤中介','Absent agencies'),absAg,[P+'abs.WFE'])+'</div>'
+   +(isLive?'<div class="hint" style="margin:2px 0 6px">'+B('在岗分布：','On-site roles: ')+'<b>'+esc(openLiveRolesText('live'))+'</b></div>':'')
    +preBlock('open')+cardFoot('open')+'</section>';
  }
  return h;
@@ -3097,14 +3165,14 @@ function dsub(c){
  h+='<button class="rpt-dp'+(sOn?' on':'')+'" role="tab" aria-selected="'+sOn+'" data-act="nsub" data-s="sum"><span class="t"><i class="dt lv-'+c.risk+'"></i>'+(sAdj?'<em class="am" title="'+B('有人工调整','manually adjusted')+'">✎</em>':'')+'<b>'+B('汇总','Summary')+'</b></span><small>'+(c.na?'-':B('合计 ','Σ ')+signed(c.sum))+'</small></button>';
  POS.forEach(function(p){
   var x=c.pos[p],on=nsub===p,ad=deptKeys(p).some(isAdj);
-  h+='<button class="rpt-dp'+(on?' on':'')+'" role="tab" aria-selected="'+on+'" data-act="nsub" data-s="'+p+'"><span class="t"><i class="dt lv-'+lvOf(x)+'"></i>'+(ad?'<em class="am" title="'+B('有人工调整','manually adjusted')+'">✎</em>':'')+'<b>'+PN[p]+'</b></span><small>'+(f0(x.n)+B('人','p')+' · '+signed(x.delta))+'</small></button>';
+  h+='<button class="rpt-dp'+(on?' on':'')+'" role="tab" aria-selected="'+on+'" data-act="nsub" data-s="'+p+'"><span class="t"><i class="dt lv-'+lvOf(x)+'"></i><b>'+PN[p]+'</b></span><small>'+(f0(x.n)+B('人','p')+' · '+signed(x.delta))+'</small></button>';
  });
  return h+'</div>';
 }
 function deptSumCards(c){
  return '<div class="rpt-pos3 rpt-sumc">'+POS.map(function(p){
   var x=c.pos[p],lv=lvOf(x),cls=x.pend?'pos-pend':x.S==null?'pos-loss':(x.S>=0?'pos-surplus':'pos-loss'),ad=deptKeys(p).some(isAdj);
-  return '<button type="button" class="rpt-pos '+lv+' '+cls+'" data-act="nsub" data-s="'+p+'"><h4><span>'+PN[p]+(ad?' <em class="am">✎</em>':'')+'</span><span>'+(x.S==null?(x.pend?B('待拉数','Pending'):'-'):(x.S>=0?'● ':'▲ ')+(x.S>=0?B('盈余','surplus'):B('亏损','deficit')))+'</span></h4>'
+  return '<button type="button" class="rpt-pos '+lv+' '+cls+'" data-act="nsub" data-s="'+p+'"><h4><span>'+PN[p]+'</span><span>'+(x.S==null?(x.pend?B('待拉数','Pending'):'-'):(x.S>=0?'● ':'▲ ')+(x.S>=0?B('盈余','surplus'):B('亏损','deficit')))+'</span></h4>'
   +'<div class="v">'+signed(x.S)+'</div>'/* T-104: 风险评估汇总 三岗卡片大字 = 总盈亏工时 (person-hours S), 预计完成 stays in subtitle */
   +'<div class="s">OB '+f0(x.ob)+' + IB '+f0(x.ib)+' + INV '+f0(x.inv)+' = <b>'+f0(x.n)+B(' 人',' ppl')+'</b></div>'
   +'<div class="s">'+(x.mode==='pre'?B('预测剩余 ','Pred. left '):B('实时剩余 ','Live left '))+f0(x.rem)+B(' 单',' orders')+(p==='ship'?'':(x.parts?'':' ≈ '+f0(x.pcs)+B(' 件',' pcs')))+B(' · 预计完成 ',' · ETA ')+(x.fin!=null?min2hm(x.fin):'-')+'</div>'
@@ -3120,25 +3188,29 @@ function viewSum(c){
 }
 function viewDept(p,c){
  var x=c.pos[p],lv=lvOf(x),ad=adjKeysCount(deptKeys(p));
- var h='<section class="rpt-card rpt-dept"><div class="rpt-ch"><h3>'+PN[p]+B(' · 本岗状态（'+eff('noon.now')+'）',' · status ('+eff('noon.now')+')')+'</h3>'+rbadge(lv)+(ad?'<span class="rpt-adjb">'+B('已调整 '+ad+' 项','Adjusted: '+ad)+'</span>':'')+'</div>';
+ var h='<section class="rpt-card rpt-dept"><div class="rpt-ch"><h3>'+PN[p]+B(' · 本岗状态（'+eff('noon.now')+'）',' · status ('+eff('noon.now')+')')+'</h3>'+rbadge(lv)+'<button class="rpt-btn" style="margin-left:auto" data-act="nsub" data-s="sum">← '+B('返回汇总','Back to Summary')+'</button></div>';
  if(x.T==null&&x.S==null)h+='<div class="rpt-meta" style="margin:4px 0">'+(x.pend?B('待拉数 · 补全人数、剩余单量'+(p==='ship'?'':'与件/单比')+'后自动计算','Pending · fill in headcount, remaining orders'+(p==='ship'?'':' and pcs/order')+' to calculate'):B('无法估算（人数或单效为 0）','Cannot estimate (headcount or rate is 0)'))+'</div>';
  else h+='<div class="rpt-kps">'
   +kp(B('预计所需','Needed'),x.T==null?'-':f2(x.T)+'h',[],B('人数 '+f0(x.n),f0(x.n)+' people'))
   +kp(B('预计完成','ETA'),x.fin==null?'-':min2hm(x.fin),[],B('目标 ','target ')+(x.tgt==null?'-':min2hm(x.tgt)))
   +kp(x.delta==null?B('盈余/亏损','Surplus/deficit'):B(sw(x.delta)+'时长',x.delta>=0?'Surplus':'Deficit'),signed(x.delta),[],B('小时','hours'))
   +kp(B('总盈余/亏损','Total'),signed(x.S).replace('h',''),[],B('工时','person-hours'))+'</div>';
- h+='<div class="rpt-dact"><button class="rpt-copy" data-act="copyDept" data-p="'+p+'">📋 '+B('复制本岗风险报告','Copy dept risk report')+'</button><button class="rpt-copy2" data-act="nsub" data-s="sum">← '+B('返回汇总','Back to Summary')+'</button>'+(ad?'<button class="rpt-btn" data-act="resetDept" data-p="'+p+'">↺ '+B('还原本岗','Reset this dept')+'</button>':'')+'</div>';
- h+=deptPreBlock(p);
- h+='</section>';
- /* inputs */
+ h+='<details class="rpt-g" data-g="deptCopy_'+p+'"'+(gopen['deptCopy_'+p]?' open':'')+'><summary>📋 '+B('单岗风险报告预览与复制','Single-dept report & copy')+'</summary><div class="rpt-gb">'
+  +'<div class="rpt-dact" style="margin-bottom:8px"><button class="rpt-copy" data-act="copyDept" data-p="'+p+'">📋 '+B('复制本岗风险报告','Copy dept risk report')+'</button>'+(ad?'<button class="rpt-btn" data-act="resetDept" data-p="'+p+'">↺ '+B('还原本岗','Reset this dept')+'</button>':'')+'</div>'
+  +deptPreBlock(p)+'</div></details></section>';
+ /* High-frequency ops (headcount + remaining) */
  h+='<section class="rpt-card rpt-dept">'
   +'<section class="rpt-blk ppl"><div class="rpt-bh"><span class="rpt-bt">'+B('人数：OB + IB 支援 + INV 支援','Headcount: OB + IB + INV')+'</span></div>'
   +peopleCtl(p,c)+'</section>'
-  +(p==='pick'?pickModeUi(x):'')
-  +((p==='pick'&&x.parts)?'':'<section class="rpt-blk ppl"><div class="rpt-bh"><span class="rpt-bt">'+B('本岗剩余单量 · ','Remaining · ')+remModeT(x.mode)+'</span></div>'+item('noon.remain.'+p)+(p==='pack'?item('noon.prePrint'):'')+remWork(x,p)+'</section>'
-  +'<section class="rpt-blk uph"><div class="rpt-bh"><span class="rpt-bt">'+B('效率基准（UPH）','Efficiency (UPH)')+'</span></div>'+item('noon.uph.'+p)+'</section>')
-  +(p==='ship'?'':'<section class="rpt-blk ppr"><div class="rpt-bh"><span class="rpt-bt">'+B('本岗单多比例（件/单）','Dept pcs/order ratio')+'</span></div>'+item('noon.ppo.'+p)+'</section>')
-  +'<section class="rpt-blk tgt"><div class="rpt-bh"><span class="rpt-bt">'+B('本岗目标结束时间','Target end time')+'</span></div>'+item('noon.target.'+p)+'</section></section>';
+  +((p==='pick'&&x.parts)?'<section class="rpt-blk ppl"><div class="rpt-bh"><span class="rpt-bt">'+B('本岗剩余工作量（12:00 后）','Remaining workload (after 12:00)')+'</span></div>'+pickModeUi(x)+'</section>'
+   :'<section class="rpt-blk ppl"><div class="rpt-bh"><span class="rpt-bt">'+B('本岗剩余单量 · ','Remaining · ')+remModeT(x.mode)+'</span></div>'+item('noon.remain.'+p)+(p==='pack'?item('noon.prePrint'):'')+remWork(x,p)+'</section>');
+ /* Low-frequency daily coefficients collapsed by default */
+ h+='<details class="rpt-g" data-g="deptCoeff_'+p+'"'+(gopen['deptCoeff_'+p]?' open':'')+'><summary>⚙ '+B('系数设置（每日低频）','Coefficients (daily)')+'</summary><div class="rpt-gb">'
+  +(p==='pick'&&!x.parts?pickModeUi(x):'')
+  +((p==='pick'&&x.parts)?'':'<div style="margin-bottom:8px">'+item('noon.uph.'+p)+'</div>')
+  +(p==='ship'?'':'<div style="margin-bottom:8px">'+item('noon.ppo.'+p)+'</div>')
+  +'<div>'+item('noon.target.'+p)+'</div>'
+  +'</div></details></section>';
  return h;
 }
 function remWork(x,p){
@@ -3230,40 +3302,48 @@ function swapUi(open){
   +'<button class="rpt-btn pri" style="width:100%;min-height:52px" data-act="swpGo">⇄ '+B('确认调岗：','Move: ')+PN[swp.from]+' → '+PN[swp.to]+' × '+swp.n+'</button></details>';
 }
 function panel(){
- var keysAll=viewKeys(view),n=adjKeysCount(keysAll),tot=allActiveKeys().length;
- var h='<div class="rpt-ph">⚙ '+B('微调面板','Adjust panel')+' <span class="rpt-adjb" style="'+(tot?'':'display:none')+'">'+B('已调整 '+tot+' 项','Adjusted: '+tot)+'</span><button class="rpt-btn rpt-x" data-act="panelClose">✕</button></div>';
- h+='<div class="hint">'+B('改动即时重算上方报表，并同步给所有人。','Changes recalc instantly and sync to everyone.')+'</div>';
+ var h='<div class="rpt-ph">⚙ '+B('调人 / 系数设置','Headcount & Settings')+'<button class="rpt-btn rpt-x" data-act="panelClose" aria-label="Close">✕</button></div>';
+ h+='<div class="hint">'+B('常规调人在上方；低频系数收在底部折叠区。改动即时重算并同步。','Routine headcount on top; daily coefficients folded below. Changes sync instantly.')+'</div>';
  var pgs=groupsFor(view);
- if(view==='noon')pgs=nsub==='sum'?['swapG','overall','risk','noonText'].map(function(id){return GROUPS.filter(function(g){return g.id===id})[0]}):[];
- pgs.forEach(function(g){
-  if(g.custom==='swapOnly'){h+=swapUi(true);return}
-  var ks=g.keys(),gn=adjKeysCount(ks),isOpen=gopen[g.id]===undefined?true:gopen[g.id];
-  if(g.blk){
-   h+='<section class="rpt-blk '+g.blk+'" data-g="'+g.id+'"><div class="rpt-bh"><span class="rpt-bt">'+esc(B(g.t[0],g.t[1]))+'</span>'+(gn?'<span class="rpt-adjb">'+B('已调整 '+gn,'adj '+gn)+'</span><button class="rpt-btn" data-act="resetG" data-g="'+g.id+'">↺ '+B('还原','Reset')+'</button>':'')+'</div>'+blkBody(g.custom)+'</section>';
-   return;
-  }
-  h+='<details class="rpt-g" data-g="'+g.id+'"'+(isOpen?' open':'')+'><summary>'+esc((g.slotT?curSlot()+' · ':'')+B(g.t[0],g.t[1]))+(gn?' <span class="rpt-adjb">'+B('已调整 '+gn,'adj '+gn)+'</span>':'')+'</summary><div class="rpt-gb">';
-  if(g.hint)h+='<div class="hint">'+esc(g.hint())+'</div>';
-  if(gn)h+='<div class="rpt-gt"><button class="rpt-btn" data-act="resetG" data-g="'+g.id+'">↺ '+B('还原本组','Reset group')+'</button></div>';
+ if(view==='noon')pgs=nsub==='sum'?['people','swapG','overall','risk','noonText'].map(function(id){return GROUPS.filter(function(g){return g.id===id})[0]}):[];
+ var LOW_IDS={overall:1,risk:1,openFc:1,uph:1,tgt:1};
+ var hiG=pgs.filter(function(g){return g&&!LOW_IDS[g.id]&&g.id!=='noonText'});
+ var loG=pgs.filter(function(g){return g&&LOW_IDS[g.id]});
+ var txtG=pgs.filter(function(g){return g&&g.id==='noonText'});
+ function renderG(g,defOpen){
+  if(g.custom==='swapOnly')return swapUi(false);
+  var ks=g.keys(),gn=adjKeysCount(ks),isOpen=gopen[g.id]===undefined?defOpen:gopen[g.id];
+  var out='<details class="rpt-g" data-g="'+g.id+'"'+(isOpen?' open':'')+'><summary>'+esc((g.slotT?slotLabel(curSlot())+' · ':'')+B(g.t[0],g.t[1]))+'</summary><div class="rpt-gb">';
+  if(g.hint)out+='<div class="hint">'+esc(g.hint())+'</div>';
+  if(gn)out+='<div class="rpt-gt"><button class="rpt-btn" data-act="resetG" data-g="'+g.id+'">↺ '+B('还原本组','Reset group')+'</button></div>';
   if(g.custom==='people'){
    var pc=noonCalc();
-   h+=supSummary(pc)+'<div class="rpt-lg"><i style="color:#2563eb">OB</i> '+B('本部门（OBP 到岗）','own dept (OBP present)')+' · <i style="color:#7c3aed">IB</i> '+B('入库支援','inbound support')+' · <i style="color:#0d9488">INV</i> '+B('库存支援','inventory support')+'</div>';
-   h+='<div'+(view==='noon'?' class="rpt-dupmob"':'')+'>'+POS.map(function(p){return peopleCtl(p,pc)}).join('')+'</div>';
-  }else ks.forEach(function(k){if(FD[k])h+=item(k)});
-  if(g.swap)h+=swapUi();
-  h+='</div></details>';
- });
- /* log */
+   out+=supSummary(pc)+'<div class="rpt-lg"><i style="color:#2563eb">OB</i> '+B('本部门','own')+' · <i style="color:#7c3aed">IB</i> '+B('入库支援','IB sup')+' · <i style="color:#0d9488">INV</i> '+B('库存支援','INV sup')+'</div>';
+   out+='<div>'+POS.map(function(p){return peopleCtl(p,pc)}).join('')+'</div>';
+  }else ks.forEach(function(k){if(FD[k])out+=item(k)});
+  if(g.swap)out+=swapUi(false);
+  return out+'</div></details>';
+ }
+ hiG.forEach(function(g){h+=renderG(g,true)});
+ /* Low-frequency daily coefficients grouped & collapsed by default */
+ if(loG.length||(view==='overview'&&shift!=='night')||view==='noon'){
+  var coeffBody='';
+  if(view==='noon'||(view==='overview'&&shift!=='night')){
+   coeffBody+='<div class="hint" style="margin-bottom:6px">'+B('UPH 基准 / 单多比例 / 拣选间隔 / 目标结束时间','UPH baselines / pcs-per-order / pick list gap / target end time')+'</div>';
+   coeffBody+=trio(['noon.uph.pick','noon.uph.pack','noon.uph.ship'],'')+item('noon.ppo.pick')+item('noon.ppo.pack')+item('noon.pickGapMin')+trio(['noon.target.pick','noon.target.pack','noon.target.ship'],'');
+  }
+  loG.forEach(function(g){
+   var ks=g.keys();
+   if(g.hint)coeffBody+='<div class="hint" style="margin-top:6px">'+esc(g.hint())+'</div>';
+   ks.forEach(function(k){if(FD[k])coeffBody+=item(k)});
+  });
+  h+='<details class="rpt-g" data-g="coeffs"'+(gopen.coeffs?' open':'')+'><summary>⚙ '+B('系数设置（每日低频）','Coefficients (daily)')+'</summary><div class="rpt-gb">'+coeffBody+'</div></details>';
+ }
+ txtG.forEach(function(g){h+=renderG(g,false)});
+ /* Adjustment log (collapsed by default) */
  var logs=shared.log.slice().reverse().slice(0,30);
  h+='<details class="rpt-g" data-g="log"'+(gopen.log?' open':'')+'><summary>🕘 '+B('调整记录','Adjustment log')+' ('+shared.log.filter(function(e){return !e.undone}).length+')</summary><div class="rpt-gb">'
   +(logs.length?'<ul class="rpt-log">'+logs.map(function(e){return '<li class="'+(e.undone?'un':'')+'"><span>'+nyParts(e.at).hm+' · '+esc(describe(e))+' <i class="muted">('+esc(e.by)+')</i></span>'+(e.undone?'':'<button data-act="undo" data-id="'+e.id+'">'+B('撤销','Undo')+'</button>')+'</li>'}).join('')+'</ul>':'<div class="hint">'+B('暂无调整记录','No adjustments yet')+'</div>')+'</div></details>';
- /* data / sync */
- h+='<details class="rpt-g" data-g="sync"'+(gopen.sync?' open':'')+'><summary>🔄 '+B('数据 / 同步','Data / Sync')+'</summary><div class="rpt-gb">'
-  +'<label class="lbl">'+B('Lead 名称（记录“谁改的”）','Lead name (for “edited by”)')+'</label><input type="text" id="rptLead" value="'+esc(lsG(K.lead,''))+'" placeholder="Lead" autocomplete="off" maxlength="30">'
-  +'<div class="rpt-chips"><button class="rpt-btn" data-act="syncCfg">☁️ '+B('云端同步设置','Cloud sync settings')+'</button><button class="rpt-btn" data-act="json">{ } '+B('粘贴 / 导出 JSON','Paste / export JSON')+'</button></div>'
-  +'</div></details>';
- /* reset all */
- if(tot||keysAll.length){h+='<div style="margin-top:14px;padding-top:10px;border-top:1px solid var(--bd)"><button class="rpt-btn danger'+(armed?' armed':'')+'" style="width:100%;min-height:52px" data-act="resetAll" '+(tot?'':'disabled')+'>↺ '+(armed?B('再点一次确认还原全部','Tap again to confirm'):B('还原全部自动值','Reset ALL to auto'))+'</button></div>'}
  return h;
 }
 var armed=false,armT=null;
@@ -3271,13 +3351,13 @@ function subnav(){
  var tot=allActiveKeys().length,le=lastEdit();
  var h='<div class="rpt-seg rpt-vsw">'+tabsFor().map(function(v){return '<button class="'+(v===view?'on':'')+'" data-act="view" data-v="'+v+'">'+B(VN[v][0],VN[v][1])+'</button>'}).join('')+'</div>';
  h+='<div class="rpt-sp"><div class="rpt-seg rpt-shiftseg '+shift+'" role="group" aria-label="'+B('班次','Shift')+'"><button class="'+(shift==='day'?'on':'')+'" data-act="shift" data-s="day">☀️ '+B('白班','Day')+'</button><button class="'+(shift==='night'?'on':'')+'" data-act="shift" data-s="night">🌙 '+B('夜班','Night')+'</button></div><input type="date" id="rptDatePick" class="rpt-datein" value="'+esc(selDate)+'" max="'+nyParts().date+'" aria-label="'+B('报表日期','Report date')+'">'
-  +(tot?'<button class="rpt-edchip" data-act="panelOpen" title="'+esc(le?B('最近修改：'+le.by+' · '+nyParts(le.at).hm,'Last edit: '+le.by+' · '+nyParts(le.at).hm):'')+'">✎ <span class="lg">'+B('已微调 ','Edited ')+'</span>'+tot+'</button>':'')+'</div>'+updBtn();
+  +'<button class="rpt-edchip" data-act="panelOpen" title="'+esc(le&&tot?B('最近修改：'+le.by+' · '+nyParts(le.at).hm,'Last edit: '+le.by+' · '+nyParts(le.at).hm):B('调人 / 系数设置','Headcount & settings'))+'">⚙ '+B('调人/系数','Adjust')+(tot?' <b>✎ '+tot+'</b>':'')+'</button></div>'+updBtn();
  return h;
 }
 function bottomBar(){
- var tg=view, n=adjKeysCount(viewKeys(view)),tot=allActiveKeys().length,cb;
+ var cb;
  if(view==='noon'&&nsub!=='sum'){var dp=nsub;cb='<div class="cb"><button class="rpt-copy2" data-act="nsub" data-s="sum">← '+B('汇总','Summary')+'</button><button class="rpt-copy" data-act="copyDept" data-p="'+dp+'">📋 '+B('复制本岗风险报告','Copy '+PN[dp]+' report')+'</button></div>'}
- else cb='<div class="cb"><button class="rpt-copy2" data-act="panelOpen">⚙ '+B('微调','Adjust')+(tot?' ('+tot+')':'')+'</button><button class="rpt-copy" data-act="copy" data-v="'+view+'">📋 '+(view==='noon'?B('一键复制完整风险报告','Copy full risk report'):B('复制报告','Copy'))+(view==='overview'||view==='noon'?'':(n?' · '+B('已调整'+n+'项','adj '+n):''))+'</button></div>';
+ else cb='<div class="cb"><button class="rpt-copy2" data-act="panelOpen">⚙ '+B('调人/系数','Adjust')+'</button><button class="rpt-copy" data-act="copy" data-v="'+view+'">📋 '+copyBtnLabel(view)+'</button></div>';
  return cb
   +'<div class="tb" style="grid-template-columns:repeat('+tabsFor().length+',1fr)">'+tabsFor().map(function(v){return '<button class="'+(v===view?'on':'')+'" data-act="view" data-v="'+v+'"><span>'+VN[v][2]+'</span>'+B(VN[v][3],VN[v][4])+'</button>'}).join('')+'</div>';
 }
@@ -3315,7 +3395,8 @@ function renderAll(){
  if(shift==='night'&&view==='noon')view='overview';
  document.body.classList.toggle('rpt-night',shift==='night');document.body.classList.toggle('rpt-day',shift!=='night');
  var h=view==='overview'?viewOverview():view==='report'?(shift==='night'?viewNight():viewDay()):view==='open'?viewOpen():viewNoon();
- main.innerHTML=(syn.msg&&syn.type===syncType()?'<div class="rpt-genmsg '+syn.kind+'" role="status">'+esc(syn.msg)+'</div>':'')+h;
+ main.innerHTML=(syn.msg?'<div class="rpt-genmsg '+syn.kind+'" role="status">'+esc(syn.msg)+'</div>':'')+h;
+ renderMoreMenu();
  var gr=$('#rptMain').parentNode;gr.classList.toggle('nopanel',view==='noon'&&nsub!=='sum');
  $('#rptPanel').innerHTML=panel();$('#rptPanel').scrollTop=keepScroll;
  $('#rptBot').innerHTML=bottomBar();
@@ -3500,13 +3581,53 @@ function setSlot(S){S=normSlot(S);if(SLOTS.indexOf(S)<0)return;oslot=S;shift=S==
 window.__rptOpenSync=function(){openSyncModal()};
 function openPanel(){$('#rptPanel').classList.add('open');$('#rptBd').classList.add('on')}
 function closePanel(){$('#rptPanel').classList.remove('open');$('#rptBd').classList.remove('on')}
+var moreOpen=false;
+function ensureMoreWrap(){
+ var w=$('#rptMoreW');if(w)return w;
+ w=document.createElement('div');w.className='rpt-morew';w.id='rptMoreW';
+ w.innerHTML='<button type="button" class="rpt-morebtn" id="rptMoreBtn" aria-haspopup="true" aria-expanded="false">⋯ '+B('更多','More')+'</button><div class="rpt-morepop hide" id="rptMorePop"></div>';
+ w.addEventListener('click',function(e){
+  var b=e.target.closest('#rptMoreBtn');
+  if(b){e.stopPropagation();moreOpen=!moreOpen;renderMoreMenu();return}
+  var act=e.target.closest('[data-mact]');
+  if(!act)return;
+  var a=act.dataset.mact;
+  if(a==='syncCfg'){moreOpen=false;renderMoreMenu();openSyncModal()}
+  else if(a==='json'){moreOpen=false;renderMoreMenu();openJson()}
+  else if(a==='resetAll'){
+   if(!armed){armed=true;clearTimeout(armT);armT=setTimeout(function(){armed=false;renderMoreMenu()},3000);renderMoreMenu();return}
+   armed=false;clearTimeout(armT);resetKeys(allActiveKeys(),B('已还原全部自动值','All values reset to auto'));moreOpen=false;renderMoreMenu();renderAll();
+  }
+ });
+ w.addEventListener('change',function(e){if(e.target&&e.target.id==='rptLead')lsS(K.lead,e.target.value.trim())});
+ document.addEventListener('click',function(e){if(moreOpen&&!e.target.closest('#rptMoreW')){moreOpen=false;renderMoreMenu()}});
+ return w;
+}
+var _langSwEl=$('#langSw');
+function renderMoreMenu(){
+ var w=ensureMoreWrap(),btn=$('#rptMoreBtn'),pop=$('#rptMorePop');if(!btn||!pop)return;
+ if(!_langSwEl)_langSwEl=$('#langSw');
+ btn.textContent='⋯ '+B('更多','More');
+ btn.setAttribute('aria-expanded',String(moreOpen));
+ pop.classList.toggle('hide',!moreOpen);
+ if(!moreOpen)return;
+ var tot=allActiveKeys().length;
+ if(_langSwEl&&_langSwEl.parentNode===pop)pop.removeChild(_langSwEl);
+ pop.innerHTML='<div><label class="lbl" for="rptLead">'+B('Lead 名称（记录“谁改的”）','Lead name (for “edited by”)')+'</label><input type="text" id="rptLead" value="'+esc(lsG(K.lead,''))+'" placeholder="Lead" autocomplete="off" maxlength="30"></div>'
+  +'<button type="button" class="rpt-mbtn" data-mact="syncCfg">☁️ '+B('云端同步设置','Cloud sync settings')+'</button>'
+  +'<button type="button" class="rpt-mbtn" data-mact="json">{ } '+B('粘贴 / 导出 JSON','Paste / export JSON')+'</button>'
+  +'<button type="button" class="rpt-mbtn danger" data-mact="resetAll"'+(tot?'':' disabled')+'>↺ '+(armed?B('再点一次确认还原全部','Tap again to confirm'):B('还原全部自动值','Reset ALL to auto'))+(tot?' ('+tot+')':'')+'</button>'
+  +'<div class="rpt-mrow" id="rptMoreLang"><span style="font-size:12px;color:var(--mu);font-weight:700">'+B('语言','Language')+'</span></div>';
+ var ml=$('#rptMoreLang');if(_langSwEl&&ml)ml.appendChild(_langSwEl);
+}
 function setZone(z){
- zone=z;lsS(K.zone,z);
+ zone=z;lsS(K.zone,z);moreOpen=false;
  document.body.classList.toggle('rpt-on',z==='rpt');
  $('#rptRoot').classList.toggle('hide',z!=='rpt');
- /* one compact top row in reports mode: sync pill + 中/EN live in the zone bar; moved back (same order) for the PDA header */
- var zt=$('#rptZT'),tl=$('#pdaTop .tools'),pl=$('#syncPill'),lg=$('#langSw');
- if(z==='rpt'){zt.appendChild(pl);zt.appendChild(lg)}else{tl.insertBefore(pl,$('#syncRefresh'));tl.appendChild(lg)}
+ var zt=$('#rptZT'),tl=$('#pdaTop .tools'),pl=$('#syncPill'),lg=_langSwEl||$('#langSw'),mw=ensureMoreWrap();
+ if(lg)_langSwEl=lg;
+ if(z==='rpt'){zt.appendChild(pl);zt.appendChild(mw);renderMoreMenu()}
+ else{tl.insertBefore(pl,$('#syncRefresh'));if(lg)tl.appendChild(lg);if(mw.parentNode)mw.parentNode.removeChild(mw)}
  zoneLabels();window.scrollTo(0,0);
  if(window.__pdaSyncUI)window.__pdaSyncUI();
  if(z==='rpt')renderAll();
