@@ -2374,12 +2374,13 @@ reg('day.undone',{t:'num',l:['未完成单量 X（预处理失败+未汇波）',
 reg('night.hours',{t:'num',l:['总工时','Total hours'],step:1,dec:2,min:0,max:5000,auto:function(){return dd('night_report.hours')}});
 reg('night.range',{t:'text',l:['时间（前一天-当天）','Date range'],auto:function(){return dd('night_report.date_range','')},line:1});
 /* opening (day): THREE fully independent slots 06:15 / 07:15 / 08:15 (own keys, own saved adjustments) */
+var AGENCY_BASE=['Lyneer','WFE','GS','Central','EMEC'];
 reg('open.link',{t:'bool',l:['缺勤±1 联动实到∓1','Absent ±1 ⇒ Present ∓1'],auto:function(){return true}});
 DSLOTS.forEach(function(S){
  var P='open.'+S+'.',D='open.slots.'+S+'.';
  reg(P+'due',{t:'num',l:['应到人数','Due'],step:1,min:0,max:500,auto:function(){return dd(D+'due')}});
  reg(P+'present',{t:'num',l:['实到人数','Present'],step:1,min:0,max:500,auto:function(){return dd(D+'present')}});
- ['Lyneer','WFE','GS','Central','EMEC'].forEach(function(c){
+ AGENCY_BASE.forEach(function(c){
   reg(P+'abs.'+c,{t:'num',l:['缺勤 '+c,'Absent '+c],step:1,min:0,max:200,auto:function(){return nn(dd(D+'absent.'+c,null))}})});
  reg(P+'mode',{t:'seg',l:['预测口径','Forecast method'],opts:[['new','新口径（G×k）','New (G×k)'],['old','旧口径（近7天比例）','Old (7-day ratio)']],auto:function(){return 'new'}});
  reg(P+'k',{t:'num',l:['截单比例系数 k','Cut-off ratio k'],step:0.01,dec:2,min:1,max:2,chips:[{t:'1.40',v:1.4},{t:'1.43',v:1.43},{t:'1.45',v:1.45}],auto:function(){return nn(dd(D+'k',null))}});
@@ -2394,7 +2395,7 @@ DSLOTS.forEach(function(S){
  reg(P+'supT',{t:'time',l:['支援到达时间','Support ETA'],step:15,auto:function(){return dd(D+'support.t',null)}});
 });
 /* opening (night) */
-['Lyneer','WFE','GS','Central','EMEC'].forEach(function(c){reg('openN.abs.'+c,{t:'num',l:['缺勤 '+c,'Absent '+c],step:1,min:0,max:200,auto:function(){return nn(dd('open_night.absent.'+c,null))}})});
+AGENCY_BASE.forEach(function(c){reg('openN.abs.'+c,{t:'num',l:['缺勤 '+c,'Absent '+c],step:1,min:0,max:200,auto:function(){return nn(dd('open_night.absent.'+c,null))}})});
 reg('openN.due',{t:'num',l:['应到人数','Due'],step:1,min:0,max:500,auto:function(){return dd('open_night.due')}});
 reg('openN.present',{t:'num',l:['21:10 实到人数','21:10 present'],step:1,min:0,max:500,auto:function(){return dd('open_night.present')}});
 reg('openN.avg',{t:'num',l:['近7天夜班平均件效','7-day night avg pcs/h'],step:0.5,dec:1,min:1,max:500,auto:function(){return nn(dd('open_night.avg_uph',null))}});
@@ -2494,10 +2495,11 @@ function nightText(){
  return ['【MCO1出库夜班班次报告】: ','【时间】：'+c.range,'【出勤情况】：应到人数'+f0(c.due)+'人 实到'+f0(c.present)+'人','','完成单量：'+f0(c.N),'完成件量：'+f0(c.pieces),'总工时：'+f2(c.hours),'UPH：'+f2(c.uph),'PPH：'+f2(c.pph)].join('\n');
 }
 function absText(pre){
- if(pre==='openN.abs'){var a=[],miss=false;['Lyneer','WFE','GS','Central','EMEC'].forEach(function(c){var v=eff(pre+'.'+c);if(!isNum(v))miss=true;else if(v>0)a.push(c+' '+f0(v)+'人')});return a.length?a.join('，'):(miss?'-':'无')}
- var s='Lyneer '+f0(eff(pre+'.Lyneer'))+'人，WFE '+f0(eff(pre+'.WFE'))+'人，GS '+f0(eff(pre+'.GS'))+'人';
- ['Central','EMEC'].forEach(function(c){var v=eff(pre+'.'+c);if(v>0)s+='，'+c+' '+f0(v)+'人'});
- return s;
+ var L=ensureAgencyFields(),a=[],miss=false,known=false;
+ L.forEach(function(c){var v=FD[pre+'.'+c]?eff(pre+'.'+c):null;if(isNum(v)){known=true;if(v>0)a.push(c+' '+f0(v)+'人')}else if(AGENCY_BASE.indexOf(c)>=0)miss=true});
+ if(a.length)return a.join('，');
+ if(pre==='openN.abs')return (miss||!known)?'-':'无';
+ return known?'无':'Lyneer -人，WFE -人，GS -人';
 }
 function autoDaySlot(m){if(m==null)m=nyParts().min;return m<420?'06:15':(m<480?'07:15':'08:15')}/* <07:00 ET -> 06:15, 07:00-07:59 -> 07:15, >=08:00 -> 08:15 */
 function curSlot(sh){return (sh||shift)==='night'?NSLOT:daySlot()}
@@ -2627,7 +2629,7 @@ function openDayText(){
  if(eff(P+'supOn'))fc+='，目前要到'+f0(eff(P+'supN'))+'人支援 '+eff(P+'supT')+'到达';
  return ['【MCO1出库早班班次报告】','【时间】：'+dots(selDate),'【出勤情况】 '+slot+'应到人数 '+f0(c.due)+' 人 实到 '+f0(c.present)+' 人','【缺勤】'+absText(P+'abs'),fc].join('\n');
 }
-function openNightCalc(){var o={due:eff('openN.due'),present:eff('openN.present'),avg:eff('openN.avg')};o.abs=0;['Lyneer','WFE','GS','Central','EMEC'].forEach(function(c){var v=eff('openN.abs.'+c);if(!isNum(v))o.abs=null;else if(o.abs!=null)o.abs+=v});o.z=isNum(o.present)&&isNum(o.avg)?o.present*o.avg*8:null;return o}
+function openNightCalc(){var o={due:eff('openN.due'),present:eff('openN.present'),avg:eff('openN.avg')};o.abs=0;ensureAgencyFields().forEach(function(c){var v=FD['openN.abs.'+c]?eff('openN.abs.'+c):null;if(!isNum(v)&&AGENCY_BASE.indexOf(c)<0)return;if(!isNum(v))o.abs=null;else if(o.abs!=null)o.abs+=v});o.z=isNum(o.present)&&isNum(o.avg)?o.present*o.avg*8:null;return o}
 function openNightText(){
  var c=openNightCalc(),d=selDate;
  return ['【MCO1出库晚班班次报告】','【时间】：'+dots(d),'【出勤情况】 21:10应到人数 '+f0(c.due)+' 人 实到 '+f0(c.present)+' 人','【缺勤】'+absText('openN.abs'),'【完成预测】预计夜班完成 '+f0(c.z)+' 件'].join('\n');
@@ -2738,9 +2740,9 @@ function noonText(){
 }
 /* ---------- groups (panel) + report registry ---------- */
 function openKeys(){
- if(shift==='night')return {att:['openN.due','openN.present','openN.abs.Lyneer','openN.abs.WFE','openN.abs.GS','openN.abs.Central','openN.abs.EMEC'],fc:['openN.avg']};
+ if(shift==='night')return {att:['openN.due','openN.present'].concat(ensureAgencyFields().map(function(c){return 'openN.abs.'+c})),fc:['openN.avg']};
  var P='open.'+daySlot()+'.';
- return {att:[P+'due',P+'present',P+'abs.Lyneer',P+'abs.WFE',P+'abs.GS',P+'abs.Central',P+'abs.EMEC','open.link'],
+ return {att:[P+'due',P+'present'].concat(ensureAgencyFields().map(function(c){return P+'abs.'+c}),['open.link']),
   fc:[P+'mode',P+'k',P+'k7',P+'ppo',P+'G',P+'N',P+'done',P+'uph',P+'supOn',P+'supN',P+'supT']};
 }
 function peopleKeys(){var a=[];POS.forEach(function(p){a.push('noon.people.'+p,'noon.ib.'+p,'noon.inv.'+p)});return a}
@@ -2901,7 +2903,7 @@ function nightDetail(){
  
  if(isNum(n.hours))meta.push(B('在岗工时 ','Hours ')+n.hours.toFixed(2)+' h');
  if(isNum(n.due)&&n.due>0&&isNum(n.present))meta.push(B('到岗率 ','Attendance ')+(Math.round(n.present/n.due*1000)/10).toFixed(1)+'%');
- var abs=[];['Lyneer','WFE','GS','Central','EMEC'].forEach(function(c){var v=n.absent&&n.absent[c];if(v>0)abs.push(c+' '+v+B('人',''))});
+ var abs=[];ensureAgencyFields().forEach(function(c){var v=n.absent&&n.absent[c];if(v>0)abs.push(c+' '+v+B('人',''))});
  if(meta.length)h+='<div class="hint" style="margin-top:8px">'+meta.map(esc).join(' · ')+(abs.length?' · '+B('缺勤机构：','Absent: ')+esc(abs.join('，')):'')+'</div>';
  if((Array.isArray(n.roles)&&n.roles.length)||(Array.isArray(n.orgs)&&n.orgs.length))h+='<div class="rpt-det"><div><b>'+B('岗位（实到/应到）','Roles (present/due)')+'</b>'+chips(n.roles)+'</div><div><b>'+B('机构（实到/应到）','Orgs (present/due)')+'</b>'+chips(n.orgs)+'</div></div>';
  return h;
@@ -3112,7 +3114,30 @@ function bottomBar(){
  return cb
   +'<div class="tb" style="grid-template-columns:repeat('+tabsFor().length+',1fr)">'+tabsFor().map(function(v){return '<button class="'+(v===view?'on':'')+'" data-act="view" data-v="'+v+'"><span>'+VN[v][2]+'</span>'+B(VN[v][3],VN[v][4])+'</button>'}).join('')+'</div>';
 }
+/* T-124: agencies are NOT a fixed list. Base = the original five; plus every agency present in the selected date's OBP data
+   (slot orgs / absent, night orgs / absent) so Traba / Express / PLP ... are never dropped. Canonical order keeps the base first. */
+var AGENCY_CANON=['Lyneer','WFE','GS','Central','Express','EMEC','Traba','PLP'];
+function agencyClean(n){n=String(n==null?'':n).trim();return n&&n.length<=40&&!/[.\\|]/.test(n)?n:''}
+function agencyList(){
+ var seen={},extra=[];
+ function add(n){n=agencyClean(n);if(n&&AGENCY_BASE.indexOf(n)<0&&!seen[n]){seen[n]=1;extra.push(n)}}
+ function fromSec(a,orgs){if(a&&typeof a==='object'&&!Array.isArray(a))Object.keys(a).forEach(add);(Array.isArray(orgs)?orgs:[]).forEach(function(r){if(Array.isArray(r))add(r[0])})}
+ try{
+  DSLOTS.forEach(function(S){var x=dd('open.slots.'+S,null);if(x&&typeof x==='object')fromSec(x.absent,x.orgs)});
+  var nn_=dd('open_night',null);if(nn_&&typeof nn_==='object')fromSec(nn_.absent,nn_.orgs);
+ }catch(e){}
+ extra.sort(function(a,b){var ia=AGENCY_CANON.indexOf(a),ib=AGENCY_CANON.indexOf(b);if(ia<0)ia=999;if(ib<0)ib=999;return ia-ib||a.localeCompare(b,'en')});
+ return AGENCY_BASE.concat(extra);
+}
+function agencyInData(a,orgs,c){return !!(a&&typeof a==='object'&&Object.prototype.hasOwnProperty.call(a,c))||(Array.isArray(orgs)&&orgs.some(function(r){return Array.isArray(r)&&agencyClean(r[0])===c}))}
+function regAbsDay(S,c){var P='open.'+S+'.',D='open.slots.'+S+'.';if(FD[P+'abs.'+c])return;
+ reg(P+'abs.'+c,{t:'num',l:['缺勤 '+c,'Absent '+c],step:1,min:0,max:200,auto:function(){var a=dd(D+'absent',null);if(!a||typeof a!=='object')return null;var v=a[c];if(isNum(v))return v;return agencyInData(a,dd(D+'orgs',null),c)?0:null}})}
+function regAbsNight(c){if(FD['openN.abs.'+c])return;
+ reg('openN.abs.'+c,{t:'num',l:['缺勤 '+c,'Absent '+c],step:1,min:0,max:200,auto:function(){var n=dd('open_night',null),a=n&&n.absent;if(!a||typeof a!=='object')return null;var v=a[c];if(isNum(v))return v;return agencyInData(a,n.orgs,c)?0:null}})}
+function ensureAgencyFields(){var L=agencyList();L.forEach(function(c){DSLOTS.forEach(function(S){regAbsDay(S,c)});regAbsNight(c)});return L}
+
 function renderAll(){
+ if(zone==='rpt')ensureAgencyFields();
  if(zone!=='rpt')return;
  var ae=document.activeElement;if(ae&&ae.closest&&ae.closest('#rptRoot')&&ae.tagName!=='BUTTON'&&ae.blur)ae.blur();
  document.body.classList.toggle('rpt-en',lang==='en');
