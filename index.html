@@ -2355,6 +2355,23 @@ function pickChips(){
 reg('noon.now',{t:'time',l:['当前时间（算预计完成）','Current time'],step:15,chips:[{t:'数据时间',reset:1},{t:'实时',live:1}],auto:function(){return dd('noon.now',null)||nyParts().hm}});
 reg('noon.eff',{t:'num',l:['当天实时单效 R（单/小时）','Realtime eff R (orders/h)'],min:0,max:500,step:0.5,dec:1,auto:function(){return nn(dd('noon.day_eff',null))}});
 reg('noon.ppo',{t:'num',l:['白班件/单比（件/单）','Day pieces per order'],min:0.5,max:3,step:0.01,dec:3,note:ppoNote,auto:function(){return ppoHist().avg}});
+/* T-133: Picking / Packing each have their own 单多比例（件/单）. auto = the date's day-shift P/M mean (ppoHist),
+   or the date's earlier shared 件/单比 adjustment (legacy noon.ppo) until that dept gets its own value / is reset on that date. */
+function ppoLegacy(){var f=nv('noon.ppo');return f&&isNum(f.v)&&f.v>0?f.v:null}
+function ppoDeptReset(p){var k='noon.ppo.'+p,f=ovFor(k,selDate);return !!(f&&f.del&&ovOk(k,f))}
+function ppoDeptAuto(p){var lg=ppoLegacy();return (lg!=null&&!ppoDeptReset(p))?lg:ppoHist().avg}
+function ppoDeptNote(p){var lg=ppoLegacy();if(lg!=null&&!ppoDeptReset(p)&&!nv('noon.ppo.'+p))return B('默认沿用本日已调整的共用件/单比 '+f3(lg)+'；↺ 还原后用白班均值','Defaults to this date\'s shared pcs/order adjustment '+f3(lg)+'; ↺ Reset uses the day-shift mean');
+ return ppoNote()+B(' · 仅影响本岗',' · this dept only')}
+['pick','pack'].forEach(function(p){
+ reg('noon.ppo.'+p,{t:'num',l:[PN[p]+' 单多比例（件/单）',PN[p]+' pcs/order ratio'],min:0.5,max:3,step:0.01,dec:3,note:function(){return ppoDeptNote(p)},auto:function(){return ppoDeptAuto(p)}});
+});
+function ppoDeptEff(p){var v=eff('noon.ppo.'+p);return isNum(v)&&v>0?v:null}
+function ppoHdr(c){/* 详细版 header: one value when equal, otherwise Picking X / Packing Y */
+ var a=c.pos.pick.ppo,b=c.pos.pack.ppo;
+ if(a==null&&b==null)return '-';
+ if(a!=null&&b!=null&&Math.abs(a-b)<1e-9)return f3(a);
+ return 'Picking '+f3(a)+' / Packing '+f3(b);
+}
 reg('noon.prePrint',{t:'num',l:['爆品提前打单未打包（加到Packing）','Pre-printed, unpacked (adds to Packing)'],min:0,max:50000,step:10,auto:function(){return nn(dd('noon.remain.pre_print_unpacked',null))}});
 reg('noon.assess',{t:'text',l:['综合评估（可改一句）','Assessment (editable)'],auto:function(){return noonAuto().assess}});
 reg('noon.advice',{t:'text',l:['运营建议（可改一句）','Advice (editable)'],auto:function(){return noonAuto().advice}});
@@ -2638,11 +2655,12 @@ function openNightText(){
 function trim2(v){return String(Math.round(v*100)/100)}
 var _nc=null;
 function noonCalc(){
- var now=hm2min(eff('noon.now')),force=false,pend=false,sum=0,pos={},tOB=0,tIB=0,tINV=0,anyOB=false,ppo=ppoEff(),mode=pickMode();
+ var now=hm2min(eff('noon.now')),force=false,pend=false,sum=0,pos={},tOB=0,tIB=0,tINV=0,anyOB=false,mode=pickMode();
  if(now==null)now=720;
  POS.forEach(function(p){
   /* n = OB + IB + INV : EVERY risk / ETA / surplus-deficit number uses this total.  null OB or null remaining => pending ("待拉数") */
   var ob=eff('noon.people.'+p),ib=num(eff('noon.ib.'+p)),inv=num(eff('noon.inv.'+p)),n=isNum(ob)?ob+ib+inv:null;
+  var ppo=p==='ship'?null:ppoDeptEff(p);/* T-133: each dept's own 单多比例 */
   var rem=eff('noon.remain.'+p),uph=eff('noon.uph.'+p),tgt=hm2min(eff('noon.target.'+p)),parts=null,need=null,ppPost=false,pcs=null,usePcs=p!=='ship';
   var T;
   /* t98 units: Picking/Packing UPH = pieces/h -> T = remaining orders x pcs/order / (n x UPH); Shipping UPH = parcels/h (1 parcel = 1 order) -> T = remaining orders / (n x UPH).
@@ -2669,7 +2687,7 @@ function noonCalc(){
   pos[p]={ob:ob,ib:ib,inv:inv,n:n,rem:rem,uph:uph,tgt:tgt,T:T,fin:fin,delta:delta,S:S,parts:parts,need:need,pend:pp,pcs:pcs,ppo:ppo,mode:mode,ri:remInfo(p),adj:isAdj('noon.remain.'+p)};
  });
  var M=anyOB?tOB+tIB+tINV:null,H=Math.max(0,(900-now)/60),R=eff('noon.eff'),K=mul(mul(M,H),R);
- var r={mode:mode,ppo:ppo,now:now,pos:pos,sum:Math.round(sum*100)/100,force:force,pend:pend,na:force||pend,M:M,OB:anyOB?tOB:null,IB:tIB,INV:tINV,SUP:tIB+tINV,H:H,R:R,K:K,B:eff('noon.remain.pack'),C:eff('noon.remain.ship')};
+ var r={mode:mode,ppo:ppoDeptEff('pick'),now:now,pos:pos,sum:Math.round(sum*100)/100,force:force,pend:pend,na:force||pend,M:M,OB:anyOB?tOB:null,IB:tIB,INV:tINV,SUP:tIB+tINV,H:H,R:R,K:K,B:eff('noon.remain.pack'),C:eff('noon.remain.ship')};
  r.risk=pend?'pend':riskOf(r.sum,force);return r;
 }
 /* T-101: 总览 亏损时间 = 总亏损时长 = sum of the negative department 总盈余/亏损 (person-hours S); a surplus dept does not offset a deficit dept */
@@ -2734,7 +2752,7 @@ function deptPreBlock(p){
 function noonText(){
  var c=noonCalc(),L=['【MCO1出库白班中午风险评估】','【时间】：'+dots(selDate)+' '+eff('noon.now'),
  '【整体测算】：当前在岗共 '+f0(c.M)+' 人（OB '+f0(c.OB)+' 人'+(c.SUP>0?' + 支援 '+f0(c.SUP)+' 人：IB '+f0(c.IB)+' / INV '+f0(c.INV):'')+'），距 15:00 剩 '+trim2(c.H)+' 小时，按当天实时单效（'+f1(c.R)+' 单/小时）预计可完成约 '+f0(c.K)+' 单（'+(c.mode==='pre'?'预测':'实时')+'剩余待打包 '+f0(c.B)+' 单 / 含待组大包共 '+f0(c.C)+' 单）',
- '【剩余口径】：'+remModeT(c.mode)+'；白班件/单比 '+f3(c.ppo)+'（Picking/Packing 按件效，Shipping 按包裹 = 单）',''];
+ '【剩余口径】：'+remModeT(c.mode)+'；白班件/单比 '+ppoHdr(c)+'（Picking/Packing 按件效，Shipping 按包裹 = 单）',''];
  POS.forEach(function(p){deptLines(c,p).forEach(function(l){L.push(l)});L.push('')});
  L.push('【综合评估】：'+eff('noon.assess'));L.push('【运营建议】：'+eff('noon.advice'));
  return L.join('\n');
@@ -2782,7 +2800,7 @@ var GROUPS=[
  {id:'people',views:['noon','overview'],t:['人数：OB + IB 支援 + INV 支援','Headcount: OB + IB + INV support'],swap:true,custom:'people',keys:peopleKeys},
  {id:'uph',views:['noon'],blk:'uph',t:['效率基准（UPH）','Efficiency (UPH)'],custom:'uph',keys:function(){return ['noon.uph.pick','noon.uph.pack','noon.uph.ship','noon.eff']}},
  {id:'tgt',views:['noon'],blk:'tgt',t:['目标结束时间','Target end time'],custom:'tgt',keys:function(){return ['noon.target.pick','noon.target.pack','noon.target.ship','noon.now']}},
- {id:'remain',views:['noon'],t:['单量（剩余）','Remaining orders'],keys:function(){return ['noon.remain.pick','noon.remain.pack','noon.remain.ship','noon.prePrint','noon.ppo','noon.pickMode'].concat(pkKeys())}},
+ {id:'remain',views:['noon'],t:['单量（剩余）','Remaining orders'],keys:function(){return ['noon.remain.pick','noon.remain.pack','noon.remain.ship','noon.prePrint','noon.ppo.pick','noon.ppo.pack','noon.pickMode'].concat(pkKeys())}},
  {id:'noonText',views:['noon'],t:['综合评估 / 运营建议','Assessment / advice'],keys:function(){return ['noon.assess','noon.advice']}},
  {id:'risk',views:['noon','overview'],t:['风险阈值（合计工时）','Risk thresholds (total hours)'],keys:function(){return ['cfg.lowMin','cfg.midMin']},hint:function(){return B('当前：合计 ≥ '+eff('cfg.lowMin')+'h 低风险 ／ '+eff('cfg.midMin')+'h ~ '+eff('cfg.lowMin')+'h 中风险 ／ < '+eff('cfg.midMin')+'h 高风险','Now: total ≥ '+eff('cfg.lowMin')+'h Low / '+eff('cfg.midMin')+'h~'+eff('cfg.lowMin')+'h Medium / < '+eff('cfg.midMin')+'h High')}},
  {id:'swapG',views:[],t:['跨部门调岗','Cross-dept move'],custom:'swapOnly',keys:function(){return []}},
@@ -2957,8 +2975,8 @@ function viewOpen(){
  return h;
 }
 function lvOf(x){return x.pend?'pend':x.S==null?'high':(x.S>=0?'low':(x.S>=-8?'mid':'high'))}
-function deptKeys(p){return ['noon.people.'+p,'noon.ib.'+p,'noon.inv.'+p,'noon.uph.'+p,'noon.target.'+p,'noon.remain.'+p].concat(p==='pack'?['noon.prePrint']:[],p==='pick'?['noon.pickMode'].concat(pkKeys()):[])}
-function sumKeys(){return ['noon.eff','noon.ppo','noon.now','cfg.lowMin','cfg.midMin','noon.assess','noon.advice']}
+function deptKeys(p){return ['noon.people.'+p,'noon.ib.'+p,'noon.inv.'+p,'noon.uph.'+p,'noon.target.'+p,'noon.remain.'+p].concat(p==='ship'?[]:['noon.ppo.'+p],p==='pack'?['noon.prePrint']:[],p==='pick'?['noon.pickMode'].concat(pkKeys()):[])}
+function sumKeys(){return ['noon.eff','noon.ppo.pick','noon.ppo.pack','noon.now','cfg.lowMin','cfg.midMin','noon.assess','noon.advice']}
 function dsub(c){
  var h='<div class="rpt-dsub" role="tablist" aria-label="'+B('风险评估子页','Risk sub-pages')+'">';
  var sOn=nsub==='sum',sAdj=sumKeys().some(isAdj);
@@ -2981,10 +2999,10 @@ function deptSumCards(c){
 }
 function viewSum(c){
  return '<section class="rpt-card">'+cardHead('noon',B('风险评估汇总（'+eff('noon.now')+'）','Risk summary ('+eff('noon.now')+')'),rbadge(c.risk))
-  +'<div class="rpt-kps">'+kp(B('三岗位合计','Total'),c.na?'-':signed(c.sum),peopleKeys().concat(['noon.remain.pick','noon.remain.pack','noon.remain.ship','noon.pickMode','noon.ppo'],pkKeys()),B('阈值 ','thr ')+eff('cfg.lowMin')+' / '+eff('cfg.midMin'))
+  +'<div class="rpt-kps">'+kp(B('三岗位合计','Total'),c.na?'-':signed(c.sum),peopleKeys().concat(['noon.remain.pick','noon.remain.pack','noon.remain.ship','noon.pickMode','noon.ppo.pick','noon.ppo.pack'],pkKeys()),B('阈值 ','thr ')+eff('cfg.lowMin')+' / '+eff('cfg.midMin'))
   +kp(B('现场总人数','On site'),f0(c.M)+(isNum(c.M)?B(' 人',''):''),peopleKeys(),'OB '+f0(c.OB)+' + IB '+f0(c.IB)+' + INV '+f0(c.INV))+kp(B('距15:00','To 15:00'),trim2(c.H)+'h',['noon.now'])+kp(B('预计可完成','Est. capacity'),f0(c.K),['noon.eff'].concat(peopleKeys(),['noon.now']),B('单','orders'))+'</div>'
   +'<div class="hint" style="margin:6px 0 2px">'+remModeT(c.mode)+' · '+B('Picking / Packing 按件效（剩余单量 × 件/单比），Shipping 按包裹（1 包裹 = 1 单）','Picking / Packing in pieces (orders × pcs/order), Shipping in parcels (1 parcel = 1 order)')+'</div>'
-  +item('noon.ppo')+deptSumCards(c)+preBlock('noon')+cardFoot('noon')+'</section>';
+  +'<div class="hint rpt-pprsum" style="margin:0 0 4px">'+B('单多比例（件/单）：Picking ','Pcs/order ratio: Picking ')+'<b>'+f3(c.pos.pick.ppo)+'</b>'+B(' · Packing ',' · Packing ')+'<b>'+f3(c.pos.pack.ppo)+'</b>'+B('（在各分岗页调整）',' (adjust on each dept page)')+'</div>'+deptSumCards(c)+preBlock('noon')+cardFoot('noon')+'</section>';
 }
 function viewDept(p,c){
  var x=c.pos[p],lv=lvOf(x),ad=adjKeysCount(deptKeys(p));
@@ -3005,13 +3023,14 @@ function viewDept(p,c){
   +(p==='pick'?pickModeUi(x):'')
   +((p==='pick'&&x.parts)?'':'<section class="rpt-blk ppl"><div class="rpt-bh"><span class="rpt-bt">'+B('本岗剩余单量 · ','Remaining · ')+remModeT(x.mode)+'</span></div>'+item('noon.remain.'+p)+(p==='pack'?item('noon.prePrint'):'')+remWork(x,p)+'</section>'
   +'<section class="rpt-blk uph"><div class="rpt-bh"><span class="rpt-bt">'+B('效率基准（UPH）','Efficiency (UPH)')+'</span></div>'+item('noon.uph.'+p)+'</section>')
+  +(p==='ship'?'':'<section class="rpt-blk ppr"><div class="rpt-bh"><span class="rpt-bt">'+B('本岗单多比例（件/单）','Dept pcs/order ratio')+'</span></div>'+item('noon.ppo.'+p)+'</section>')
   +'<section class="rpt-blk tgt"><div class="rpt-bh"><span class="rpt-bt">'+B('本岗目标结束时间','Target end time')+'</span></div>'+item('noon.target.'+p)+'</section></section>';
  return h;
 }
 function remWork(x,p){
- /* t98: workload basis line under the remaining-orders input (read-only; 件/单比 is adjusted once on the Summary page) */
+ /* t98: workload basis line under the remaining-orders input (read-only; T-133: each dept adjusts its own 单多比例 on its page) */
  var t=p==='ship'?B('工作量 = '+f0(x.rem)+' 单 = '+f0(x.rem)+' 包裹（1 包裹 = 1 单）÷ '+f0(x.uph)+' 包裹/h','Workload = '+f0(x.rem)+' orders = parcels ÷ '+f0(x.uph)+' parcels/h')
-  :B('剩余件数 = '+f0(x.rem)+' 单 × 件/单比 '+f3(x.ppo)+' = '+f0(x.pcs)+' 件 ÷ '+f0(x.uph)+' 件/h','Pieces = '+f0(x.rem)+' × '+f3(x.ppo)+' = '+f0(x.pcs)+' pcs ÷ '+f0(x.uph)+' pcs/h')+(x.ppo==null?B('（缺件/单比 → 待定）',' (pcs/order missing → pending)'):'')+B(' · 件/单比在汇总页调整',' · adjust pcs/order on Summary');
+  :B('剩余件数 = '+f0(x.rem)+' 单 × 件/单比 '+f3(x.ppo)+' = '+f0(x.pcs)+' 件 ÷ '+f0(x.uph)+' 件/h','Pieces = '+f0(x.rem)+' × '+f3(x.ppo)+' = '+f0(x.pcs)+' pcs ÷ '+f0(x.uph)+' pcs/h')+(x.ppo==null?B('（缺件/单比 → 待定）',' (pcs/order missing → pending)'):'')+B(' · 本岗单多比例在下方调整',' · adjust this dept\'s ratio below');
  return '<div class="hint" style="margin-top:4px">'+esc(t)+'</div>';
 }
 function pickModeUi(x){
