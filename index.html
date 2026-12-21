@@ -2496,7 +2496,8 @@ function dayCalc(){
  var g=eff,o={};['G','I','J','M','P','due','present','hours','ibX','undone'].forEach(function(k){o[k]=g('day.'+k)});
  o.handoff=g('day.handoff');
  o.L=nv('day.L')?g('day.L'):(o.handoff==='part'?null:g('day.L'));
- o.sla=dv(o.L,o.I);o.close=dv(o.I,o.G);o.ue=dv(o.M,o.hours);o.pe=dv(o.P,o.hours);o.ppo=dv(o.J,o.I);
+ o.netHours=isNum(o.hours)?Math.max(0,o.hours-(isNum(o.ibX)&&o.ibX>0?o.ibX:0)):null;/* T-134: 扣除支援IB工时 X */
+ o.sla=dv(o.L,o.I);o.close=dv(o.I,o.G);o.ue=dv(o.M,o.netHours);o.pe=dv(o.P,o.netHours);o.ppo=dv(o.J,o.I);
  return o;
 }
 function dayText(){
@@ -2504,7 +2505,7 @@ function dayText(){
  return ['【MCO1出库白班班次报告】: '+st,'【时间】：'+dots(selDate),'【出勤情况】：应到人数'+f0(c.due)+'人 实到'+f0(c.present)+'人','',
  '开班单量：'+f0(c.G),'进单量：'+f0(c.I),'进件量：'+f0(c.J),'出库已交接单量：'+f0(c.L),'白班完成单量：'+f0(c.M),'白班完成件量：'+f0(c.P),
  'SLA：'+pct2(c.sla),'结单比例：'+pct2(c.close),
- '总工时：'+f2(c.hours)+(isNum(c.ibX)&&c.ibX>0?'（未算入支援IB时间'+(+c.ibX.toFixed(2))+'小时）':''),
+ '总工时：'+f2(c.netHours)+(isNum(c.ibX)&&c.ibX>0?'（未算入支援IB时间'+(+c.ibX.toFixed(2))+'小时）':''),
  '单效：'+f2(c.ue),'件效：'+f2(c.pe),'件/单比：'+(isNum(c.ppo)?c.ppo.toFixed(3):'-')].join('\n');
 }
 function nightCalc(){var g=eff,o={};['due','present','N','pieces','hours'].forEach(function(k){o[k]=g('night.'+k)});o.range=g('night.range');o.uph=dv(o.pieces,o.hours);o.pph=dv(o.N,o.hours);return o}
@@ -2895,8 +2896,8 @@ function viewOverview(){
   var d=dayCalc(),rc=noonCalc();
   h+='<section class="rpt-card"><div class="rpt-ch rpt-go"'+goAttr(['report'])+'><h3>'+B('白班日报','Day shift report')+'</h3><span class="rpt-shb day">☀️ '+B('白班','Day')+'</span></div>'
    +'<div class="rpt-kps">'+kp(B('完成单量','Done orders'),f0(d.M),['day.M'],null,['report'])+kp(B('完成件量','Done pieces'),f0(d.P),['day.P'],null,['report'])
-   +kp(B('实到 / 应到','Present / due'),f0(d.present)+' / '+f0(d.due),['day.present','day.due'],null,['report'])+kp(B('总工时','Hours'),isNum(d.hours)?f2(d.hours)+'h':'-',['day.hours'],null,['report'])
-   +kp(B('单效','Orders/h'),f2(d.ue),['day.M','day.hours'],null,['report'])+kp(B('件效','Pieces/h'),f2(d.pe),['day.P','day.hours'],null,['report'])+'</div></section>';
+   +kp(B('实到 / 应到','Present / due'),f0(d.present)+' / '+f0(d.due),['day.present','day.due'],null,['report'])+kp(B('总工时','Hours'),isNum(d.netHours)?f2(d.netHours)+'h':'-',['day.hours','day.ibX'],null,['report'])
+   +kp(B('单效','Orders/h'),f2(d.ue),['day.M','day.hours','day.ibX'],null,['report'])+kp(B('件效','Pieces/h'),f2(d.pe),['day.P','day.hours','day.ibX'],null,['report'])+'</div></section>';
   h+='<section class="rpt-card"><div class="rpt-ch rpt-go"'+goAttr(['noon','sum'])+'><h3>'+B('白班风险评估','Day risk assessment')+'</h3>'+rbadge(rc.risk)+'<span class="rpt-meta">'+B('总亏损时长 ','Total deficit ')+(function(){var td=totalDeficitH(rc);return td==null?'-':signed(td)})()+'</span></div>'
    +'<div class="rpt-meta" style="margin:0 0 4px">'+B('现场总人数 ','On site ')+'<b>'+f0(rc.M)+'</b> = OB '+f0(rc.OB)+' + IB '+f0(rc.IB)+' + INV '+f0(rc.INV)+'</div>'
    +'<div class="rpt-ovr">'+POS.map(function(p){
@@ -2928,7 +2929,7 @@ function preBlock(v){
 function viewDay(){
  var d=dayCalc(),st=d.handoff==null?'-':d.handoff==='all'?B('全部交接','All handed over'):B('未全部交接','Not all handed');
  return '<section class="rpt-card">'+cardHead('day',B('白班日报','Day shift report'),'<span class="rpt-rb '+(d.handoff==null?'rpt-r-pend':d.handoff==='all'?'rpt-r-low':'rpt-r-mid')+'">'+(d.handoff==null?'○':d.handoff==='all'?'●':'▲')+' '+st+'</span>')
-  +'<div class="rpt-kps">'+kp('SLA',d.sla==null?'-':pct2(d.sla),['day.L','day.I'])+kp(B('结单比例','Close ratio'),pct2(d.close),['day.I','day.G'])+kp(B('单效','Orders/h'),f2(d.ue),['day.M','day.hours'])+kp(B('件效','Pieces/h'),f2(d.pe),['day.P','day.hours'])+'</div>'
+  +'<div class="rpt-kps">'+kp('SLA',d.sla==null?'-':pct2(d.sla),['day.L','day.I'])+kp(B('结单比例','Close ratio'),pct2(d.close),['day.I','day.G'])+kp(B('单效','Orders/h'),f2(d.ue),['day.M','day.hours','day.ibX'])+kp(B('件效','Pieces/h'),f2(d.pe),['day.P','day.hours','day.ibX'])+'</div>'
   +preBlock('day')+cardFoot('day')+'</section>';
 }
 function viewNight(){
