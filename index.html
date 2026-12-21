@@ -236,6 +236,7 @@ body.rpt-on{padding-bottom:30px}
 .rpt-subnav{display:flex;gap:8px;align-items:center;margin-bottom:10px;min-height:44px}
 .rpt-subnav .rpt-seg{display:inline-flex;background:#eef0f4;border-radius:10px;padding:3px;gap:2px}
 .rpt-subnav button{border:0;background:none;min-height:44px;padding:0 14px;border-radius:8px;font-weight:700;color:var(--mu);cursor:pointer;white-space:nowrap}
+.rpt-rvsw{display:inline-flex;background:#eef0f4;border-radius:10px;padding:3px;gap:2px;margin:10px 0 6px}.rpt-rvsw button{border:0;background:none;min-height:34px;padding:0 16px;border-radius:8px;font-weight:700;color:var(--mu);cursor:pointer}.rpt-rvsw button.on{background:#fff;color:var(--pr);box-shadow:0 1px 3px rgba(0,0,0,.15)}
 .rpt-subnav button.on{background:#fff;color:var(--pr);box-shadow:0 1px 3px rgba(0,0,0,.15)}
 .rpt-subnav .rpt-sp{flex:1;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mu);min-width:0}
 .rpt-subnav .rpt-sp .rpt-seg button{min-height:36px;padding:0 14px}
@@ -2738,6 +2739,27 @@ function noonText(){
  L.push('【综合评估】：'+eff('noon.assess'));L.push('【运营建议】：'+eff('noon.advice'));
  return L.join('\n');
 }
+/* T-127: 风险评估报告文本 详细版 / 省略版 (省略版 = Picking / Packing / Shipping 剩余量 + 预计完成时间) */
+var riskVer='full';
+function briefRem(x,p){
+ /* same units as the detailed remLine: orders; Picking/Packing also pieces (= orders × 件/单比, pre-12 only, as on the summary cards); Shipping orders = parcels */
+ var r=f0(x.rem),en=lang==='en';
+ if(!isNum(x.rem))return en?'- left':(p==='ship'?'剩余 - 单':'剩余 - 单（- 件）');
+ if(p==='ship')return en?r+' orders left':'剩余 '+r+' 单';
+ var pc=(!x.parts&&isNum(x.pcs))?f0(x.pcs):null;
+ if(en)return r+' orders left'+(x.parts?'':(pc!=null?' ('+pc+' pcs)':' (- pcs)'));
+ return '剩余 '+r+' 单'+(x.parts?'':('（'+(pc!=null?pc:'-')+' 件）'));
+}
+function noonBriefText(){
+ var c=noonCalc(),en=lang==='en';
+ var L=[en?'[MCO1 Day Risk Assessment · Brief]':'【MCO1出库白班风险评估 简版】',(en?'Time: ':'【时间】：')+dots(selDate)+' '+eff('noon.now')];
+ POS.forEach(function(p){
+  var x=c.pos[p],fin=x.fin!=null?min2hm(x.fin):'-';
+  L.push(PN[p]+(en?': ':'：')+briefRem(x,p)+(en?(', ETA '+fin):('，预计 '+fin+' 完成')));
+ });
+ return L.join('\n');
+}
+function noonShownText(){return riskVer==='brief'?noonBriefText():noonText()}
 /* ---------- groups (panel) + report registry ---------- */
 function openKeys(){
  if(shift==='night')return {att:['openN.due','openN.present'].concat(ensureAgencyFields().map(function(c){return 'openN.abs.'+c})),fc:['openN.avg']};
@@ -2769,7 +2791,7 @@ function reportText(v){
  var t=v==='overview'?target():{v:v,shift:shift},keep=shift;v=t.v;shift=t.shift;
  try{
   if(v==='report')v=shift==='night'?'night':'day';
-  if(v==='day')return dayText();if(v==='night')return nightText();if(v==='noon')return noonText();
+  if(v==='day')return dayText();if(v==='night')return nightText();if(v==='noon')return noonShownText();
   return shift==='night'?openNightText():openDayText();
  }finally{shift=keep}
 }
@@ -2872,7 +2894,8 @@ function cardFoot(v){
 }
 function preBlock(v){
  var open=pvOpen==null?window.innerWidth>760:pvOpen;
- return '<details class="rpt-pv" id="rptPv"'+(open?' open':'')+'><summary>'+B('报告文本预览（等宽，可手选）','Report text preview (monospace)')+'</summary><pre class="rpt-pre" id="rptPre" data-v="'+v+'">'+esc(reportText(v))+'</pre></details>';
+ var sw=v==='noon'?'<div class="rpt-seg rpt-rvsw" role="group" aria-label="'+B('报告文本版本','Report text version')+'"><button type="button" class="'+(riskVer!=='brief'?'on':'')+'" data-act="riskVer" data-v="full" aria-pressed="'+(riskVer!=='brief')+'">'+B('详细版','Detailed')+'</button><button type="button" class="'+(riskVer==='brief'?'on':'')+'" data-act="riskVer" data-v="brief" aria-pressed="'+(riskVer==='brief')+'">'+B('省略版','Brief')+'</button></div>':'';
+ return sw+'<details class="rpt-pv" id="rptPv"'+(open?' open':'')+'><summary>'+B('报告文本预览（等宽，可手选）','Report text preview (monospace)')+'</summary><pre class="rpt-pre" id="rptPre" data-v="'+v+'">'+esc(reportText(v))+'</pre></details>';
 }
 function viewDay(){
  var d=dayCalc(),st=d.handoff==null?'-':d.handoff==='all'?B('全部交接','All handed over'):B('未全部交接','Not all handed');
@@ -3398,6 +3421,7 @@ $('#rptRoot').addEventListener('click',function(e){
   renderAll();if(e2)showUndo(lab,e2.id);
  }
  else if(a==='undo')undoEntry(b.dataset.id);
+ else if(a==='riskVer'){riskVer=b.dataset.v==='brief'?'brief':'full';renderAll()}
  else if(a==='copy')doCopy(b.dataset.v,false);
  else if(a==='copyNote')doCopy(b.dataset.v,true);
  else if(a==='sync')runSync(b.dataset.t);
