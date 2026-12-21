@@ -489,6 +489,7 @@ em.am{font-style:normal;font-size:12px;font-weight:800;color:var(--am);backgroun
 .rpt-pmode button.on small{color:#e8f0ff}
 .rpt-pkrow{border:1px solid var(--bd);border-radius:10px;padding:8px;margin-top:8px;background:#fafbfd}
 .rpt-pkrow.mix{background:#fff8ec;border-color:#f0d58a}
+.rpt-pkrow.pkgap{background:#f3fbf6;border-color:#a7dcb9}
 .rpt-pkh{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13.5px;margin-bottom:4px}
 .rpt-pkh span{font-weight:700;color:var(--pr)}
 .rpt-pkg{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
@@ -2364,7 +2365,25 @@ function pmClock(){
  return {hm:hm2min(h)!=null?h:null,live:false};
 }
 function pickMode(){return eff('noon.pickMode')==='pre'?'pre':'post'}
-function pkKeys(){var a=[];PK.forEach(function(x){a.push('noon.pk.q.'+x[0],'noon.pk.u.'+x[0])});return a}
+/* T-63: post-12:00 Picking task-interval calibration. Required person-hours = pure picking hours + remaining picking lists x gap minutes / 60.
+   pickLists auto = WMS remaining waved picking lists (pick_split.lists; older snapshots: per-type list counts or pick_split_detail.remainingLists); null when missing. */
+function pickListsAuto(){
+ var ps=dd('noon.pick_split',null);
+ if(ps&&typeof ps==='object'){
+  if(isNum(ps.lists))return ps.lists;
+  var a=[ps.single_lists,ps.top_lists,ps.mix_lists];
+  if(a.some(isNum))return a.reduce(function(t,v){return t+(isNum(v)?v:0)},0);
+ }
+ var rl=dd('noon.pick_split_detail.remainingLists',null);
+ if(rl&&typeof rl==='object'){
+  var b=[rl.single,rl.top,rl.mix],o=dd('noon.pick_split_detail.remainingOtherLists',null);
+  if(b.some(isNum))return b.reduce(function(t,v){return t+(isNum(v)?v:0)},0)+(isNum(o)?o:0);
+ }
+ return null;
+}
+reg('noon.pickLists',{t:'num',l:['剩余拣选单张数','Remaining pick lists'],min:0,max:20000,step:1,auto:pickListsAuto});
+reg('noon.pickGapMin',{t:'num',l:['任务间隔（分钟/张）','Task gap (min/list)'],min:0,max:30,step:0.5,dec:1,auto:function(){return 3}});
+function pkKeys(){var a=[];PK.forEach(function(x){a.push('noon.pk.q.'+x[0],'noon.pk.u.'+x[0])});a.push('noon.pickLists','noon.pickGapMin');return a}
 function pkTotal(){var t=0,miss=false;PK.forEach(function(x){var q=eff('noon.pk.q.'+x[0]);if(isNum(q))t+=q;else miss=true});return miss?null:t}
 function pickChips(){
  /* 160-190 pieces/h presets. t98: realtime single/mix/hot rates are ORDERS/h, so they are no longer offered as presets for this pieces/h field (they feed the 12:00-after wave-type rows) */
@@ -2691,7 +2710,10 @@ function noonCalc(){
     return {id:a[0],q:q,u:u,pcs:pc?w:null,miss:pc&&q!=null&&q>0&&ppo==null,h:q==null?null:(q<=0?0:(w!=null&&u!=null&&u>0?w/u:null))}});
    rem=0;need=0;parts.forEach(function(r){if(r.q==null)rem=null;else if(rem!=null)rem+=r.q;if(need!=null){if(r.h==null)need=null;else need+=r.h}});
    if(parts.some(function(r){return r.q==null||r.miss||(r.q>0&&r.u==null)})){ppPost=true}
-   if(!anyQ||rem==null){rem=null;need=null}else uph=(need!=null&&need>0)?rem/need:uph;/* uph here = effective orders/h, informational only */
+   /* T-63: add task interval = remaining picking lists x gap min / 60 person-hours on top of pure picking hours */
+   var pureNeed=need,plN=eff('noon.pickLists'),pgN=eff('noon.pickGapMin');
+   var gapH=(isNum(plN)&&plN>0&&isNum(pgN)&&pgN>0)?(plN*pgN/60):0;
+   if(!anyQ||rem==null){rem=null;need=null;pureNeed=null}else{if(need!=null)need+=gapH;uph=(need!=null&&need>0)?rem/need:uph}/* uph here = effective orders/h, informational only */
    T=(rem==null||n==null)?null:(rem<=0?0:((n>0&&need!=null)?need/n:null));
   }else{
    var w=rem;
@@ -2703,7 +2725,7 @@ function noonCalc(){
   if(delta!=null)delta=Math.round(delta*100)/100;if(S!=null)S=Math.round(S*100)/100;
   if(pp)pend=true;else if(S==null)force=true;else sum+=S;
   if(isNum(ob)){anyOB=true;tOB+=ob}tIB+=ib;tINV+=inv;
-  pos[p]={ob:ob,ib:ib,inv:inv,n:n,rem:rem,uph:uph,tgt:tgt,T:T,fin:fin,delta:delta,S:S,parts:parts,need:need,pend:pp,pcs:pcs,ppo:ppo,mode:mode,ri:remInfo(p),adj:isAdj('noon.remain.'+p)};
+  pos[p]={ob:ob,ib:ib,inv:inv,n:n,rem:rem,uph:uph,tgt:tgt,T:T,fin:fin,delta:delta,S:S,parts:parts,need:need,pend:pp,pureNeed:(p==='pick'&&mode==='post')?pureNeed:null,gapH:(p==='pick'&&mode==='post')?gapH:null,pickLists:(p==='pick'&&mode==='post'&&isNum(plN))?plN:null,pickGapMin:(p==='pick'&&mode==='post'&&isNum(pgN))?pgN:null,pcs:pcs,ppo:ppo,mode:mode,ri:remInfo(p),adj:isAdj('noon.remain.'+p)};
  });
  var M=anyOB?tOB+tIB+tINV:null,H=Math.max(0,(900-now)/60),R=eff('noon.eff'),K=mul(mul(M,H),R);
  var r={mode:mode,ppo:ppoDeptEff('pick'),now:now,pos:pos,sum:Math.round(sum*100)/100,force:force,pend:pend,na:force||pend,M:M,OB:anyOB?tOB:null,IB:tIB,INV:tINV,SUP:tIB+tINV,H:H,R:R,K:K,B:eff('noon.remain.pack'),C:eff('noon.remain.ship')};
@@ -2737,13 +2759,19 @@ function remLine(x,p){
  if(p==='ship')return s+' = '+f0(x.rem)+' 包裹';
  return s+' × 件/单比 '+f3(x.ppo)+' = '+f0(x.pcs)+' 件';
 }
+function pickGapText(x,en){
+ /* T-63: '含 82 张拣选单 × 3 分钟间隔 = 4.10 人时' */
+ var L=isNum(x.pickLists)?f0(x.pickLists):'-',g=isNum(x.pickGapMin)?trim2(x.pickGapMin):'-',h=f2(x.gapH||0);
+ return en?('incl. '+L+' pick lists × '+g+' min gap = '+h+' ph'):('含 '+L+' 张拣选单 × '+g+' 分钟间隔 = '+h+' 人时');
+}
 function deptLines(c,p){
  var L=[],x=c.pos[p],end=min2hm(x.tgt==null?0:x.tgt);
  var post=!!x.parts;
  L.push(PN[p]+' 目标 ：'+(post?'12:00 后按汇波类型分算（待汇波按件÷180 件/h + 已汇波按类实测单效 单/h）':x.uph+' '+UPHU[p][0]+(p==='ship'?'（1 包裹 = 1 单）':'（件效）'))+'，'+end+' 结束');
  L.push('- 人数当前 '+f0(x.n)+' 人'+(x.ib>0||x.inv>0?'（OB '+f0(x.ob)+(x.ib>0?' + IB '+f0(x.ib):'')+(x.inv>0?' + INV '+f0(x.inv):'')+'）':''));
  L.push('- '+remLine(x,p));
- if(post&&x.need!=null&&!x.pend)L.push('- 合计所需： '+f2(x.need)+' 人时');
+ if(post)L.push('- 任务间隔： '+pickGapText(x,false));
+ if(post&&x.need!=null&&!x.pend)L.push('- 合计所需： '+f2(x.need)+' 人时'+(x.gapH>0?'（纯拣选 '+f2(x.pureNeed)+' + 任务间隔 '+f2(x.gapH)+'）':''));
  if(x.T==null){L.push('- 预计所需： - 小时（'+(x.pend?(isNum(x.rem)&&isNum(x.n)&&x.ppo==null?'缺件/单比':'待拉数'):'无法估算：'+(post&&x.need==null?'单效为0':'人数为0'))+'）');L.push('- 盈余/亏损时长： - 小时（总盈余/亏损 - 工时）')}
  else{var w=sw(x.delta);L.push('- 预计所需： '+f2(x.T)+' 小时（预计 '+min2hm(x.fin)+' 完成）');L.push('- '+w+'时长： '+f2(Math.abs(x.delta))+' 小时（总'+w+' '+f2(Math.abs(x.S))+' 工时）')}
  return L;
@@ -3129,7 +3157,8 @@ function pickModeUi(x){
   var a=PK[i];
   h+='<div class="rpt-pkrow'+(a[0]==='mix'?' mix':'')+'"><div class="rpt-pkh"><b>'+esc(B(a[1],a[2]))+'</b><span>'+(a[0]==='unwave'?f0(r.pcs)+B(' 件 → ',' pcs → '):'')+'= '+(r.h==null?'-':f2(r.h))+B(' 人时',' ph')+'</span></div><div class="rpt-pkg">'+item('noon.pk.q.'+a[0])+item('noon.pk.u.'+a[0])+'</div></div>';
  });
- h+='<div class="rpt-pktot"><span>'+B('Picking 总剩余单量 ','Total remaining ')+'<b>'+f0(x.rem)+'</b>'+B(' 单',' orders')+'</span><span>'+B('件/单比 ','pcs/order ')+'<b>'+f3(x.ppo)+'</b></span><span>'+B('合计所需 ','Needed ')+'<b>'+(x.need==null?'-':f2(x.need))+'</b>'+B(' 人时',' ph')+'</span><span>'+B('人数 ','Headcount ')+'<b>'+f0(x.n)+'</b></span></div></section>';
+ h+='<div class="rpt-pkrow pkgap"><div class="rpt-pkh"><b>'+B('任务间隔（换单 / 推车）','Task gap (cart change / handover)')+'</b><span>'+esc(pickGapText(x,lang==='en'))+'</span></div><div class="rpt-pkg">'+item('noon.pickLists')+item('noon.pickGapMin')+'</div></div>';
+ h+='<div class="rpt-pktot"><span>'+B('Picking 总剩余单量 ','Total remaining ')+'<b>'+f0(x.rem)+'</b>'+B(' 单',' orders')+'</span><span>'+B('件/单比 ','pcs/order ')+'<b>'+f3(x.ppo)+'</b></span><span>'+B('纯拣选 ','Pure picking ')+'<b>'+(x.pureNeed==null?'-':f2(x.pureNeed))+'</b>'+B(' 人时',' ph')+'</span><span>'+B('任务间隔 ','Task gap ')+'<b>'+f2(x.gapH||0)+'</b>'+B(' 人时',' ph')+'</span><span>'+B('合计所需 ','Needed ')+'<b>'+(x.need==null?'-':f2(x.need))+'</b>'+B(' 人时',' ph')+'</span><span>'+B('人数 ','Headcount ')+'<b>'+f0(x.n)+'</b></span></div></section>';
  return h;
 }
 function pickModeNote(){
