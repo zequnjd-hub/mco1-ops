@@ -2761,7 +2761,7 @@ function remLine(x,p){
 }
 function pickGapText(x,en){
  /* T-63: '含 82 张拣选单 × 3 分钟间隔 = 4.10 人时' */
- var L=isNum(x.pickLists)?f0(x.pickLists):'-',g=isNum(x.pickGapMin)?trim2(x.pickGapMin):'-',h=f2(x.gapH||0);
+ var L=isNum(x.pickLists)?f0(x.pickLists):'-',g=isNum(x.pickGapMin)?trim2(x.pickGapMin):'-',h=isNum(x.pickLists)?f2(x.gapH||0):'-';
  return en?('incl. '+L+' pick lists × '+g+' min gap = '+h+' ph'):('含 '+L+' 张拣选单 × '+g+' 分钟间隔 = '+h+' 人时');
 }
 function deptLines(c,p){
@@ -3158,7 +3158,7 @@ function pickModeUi(x){
   h+='<div class="rpt-pkrow'+(a[0]==='mix'?' mix':'')+'"><div class="rpt-pkh"><b>'+esc(B(a[1],a[2]))+'</b><span>'+(a[0]==='unwave'?f0(r.pcs)+B(' 件 → ',' pcs → '):'')+'= '+(r.h==null?'-':f2(r.h))+B(' 人时',' ph')+'</span></div><div class="rpt-pkg">'+item('noon.pk.q.'+a[0])+item('noon.pk.u.'+a[0])+'</div></div>';
  });
  h+='<div class="rpt-pkrow pkgap"><div class="rpt-pkh"><b>'+B('任务间隔（换单 / 推车）','Task gap (cart change / handover)')+'</b><span>'+esc(pickGapText(x,lang==='en'))+'</span></div><div class="rpt-pkg">'+item('noon.pickLists')+item('noon.pickGapMin')+'</div></div>';
- h+='<div class="rpt-pktot"><span>'+B('Picking 总剩余单量 ','Total remaining ')+'<b>'+f0(x.rem)+'</b>'+B(' 单',' orders')+'</span><span>'+B('件/单比 ','pcs/order ')+'<b>'+f3(x.ppo)+'</b></span><span>'+B('纯拣选 ','Pure picking ')+'<b>'+(x.pureNeed==null?'-':f2(x.pureNeed))+'</b>'+B(' 人时',' ph')+'</span><span>'+B('任务间隔 ','Task gap ')+'<b>'+f2(x.gapH||0)+'</b>'+B(' 人时',' ph')+'</span><span>'+B('合计所需 ','Needed ')+'<b>'+(x.need==null?'-':f2(x.need))+'</b>'+B(' 人时',' ph')+'</span><span>'+B('人数 ','Headcount ')+'<b>'+f0(x.n)+'</b></span></div></section>';
+ h+='<div class="rpt-pktot"><span>'+B('Picking 总剩余单量 ','Total remaining ')+'<b>'+f0(x.rem)+'</b>'+B(' 单',' orders')+'</span><span>'+B('件/单比 ','pcs/order ')+'<b>'+f3(x.ppo)+'</b></span><span>'+B('纯拣选 ','Pure picking ')+'<b>'+(x.pureNeed==null?'-':f2(x.pureNeed))+'</b>'+B(' 人时',' ph')+'</span><span>'+B('任务间隔 ','Task gap ')+'<b>'+(isNum(x.pickLists)?f2(x.gapH||0):'-')+'</b>'+B(' 人时',' ph')+'</span><span>'+B('合计所需 ','Needed ')+'<b>'+(x.need==null?'-':f2(x.need))+'</b>'+B(' 人时',' ph')+'</span><span>'+B('人数 ','Headcount ')+'<b>'+f0(x.n)+'</b></span></div></section>';
  return h;
 }
 function pickModeNote(){
