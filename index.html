@@ -494,6 +494,24 @@ em.am{font-style:normal;font-size:12px;font-weight:800;color:var(--am);backgroun
 .rpt-pkg{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
 .rpt-pktot{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:10px;padding:8px 10px;border-radius:8px;background:#eef3ff;font-size:13.5px}
 .rpt-sumc .s.pk{font-size:12px;color:var(--mu)}
+/* T-135: 白班日报 目标全 OB UPH 反推 (local-only target, never a cloud override) */
+.tu-inrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 8px}
+.tu-lbl{font-size:13px;font-weight:700;color:var(--mu)}
+.tu-st{display:flex;align-items:center;gap:6px}
+.tu-sb{width:40px;height:40px;border-radius:10px;border:1px solid var(--bd);background:#f4f6fa;font-size:20px;font-weight:700;cursor:pointer;user-select:none;-webkit-user-select:none}
+.tu-in{width:84px;height:40px;text-align:center;font:inherit;font-size:18px;font-weight:800;border:1px solid var(--bd);border-radius:10px;font-variant-numeric:tabular-nums;background:#fff}
+.tu-sum{font-size:13px;line-height:1.6;background:#f4f6fa;border:1px solid var(--bd);border-radius:8px;padding:8px 10px;margin:0 0 8px;font-variant-numeric:tabular-nums}
+.tu-sum b{font-weight:800}
+.tu-badge{display:inline-block;margin-left:6px;font-size:12px;font-weight:800;border-radius:999px;padding:1px 8px;background:var(--rdl);color:var(--rd);border:1px solid var(--rdb)}
+.tu-rows{display:grid;gap:6px}
+.tu-d .ln{display:flex;flex-wrap:wrap;gap:2px 18px;align-items:baseline;margin-top:2px}
+.tu-d{border:1px solid var(--bd);border-radius:8px;padding:7px 10px;background:#fff;min-width:0}
+.tu-d .h{font-size:12px;color:var(--mu);line-height:1.45}
+.tu-d .h b{font-size:14px;color:var(--tx);margin-right:8px}
+.tu-d .p{font-weight:800;font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tu-d .p.bad{color:var(--rd)}.tu-d .p.ok{color:var(--gr)}
+.tu-d .s{font-size:12px;color:var(--mu);white-space:nowrap}
+@media(max-width:760px){.tu-d{grid-template-columns:1fr}.tu-d .p,.tu-d .s{white-space:normal}}
 </style>
 </head>
 <body>
@@ -2926,11 +2944,78 @@ function preBlock(v){
  var sw=v==='noon'?'<div class="rpt-seg rpt-rvsw" role="group" aria-label="'+B('报告文本版本','Report text version')+'"><button type="button" class="'+(riskVer!=='brief'?'on':'')+'" data-act="riskVer" data-v="full" aria-pressed="'+(riskVer!=='brief')+'">'+B('详细版','Detailed')+'</button><button type="button" class="'+(riskVer==='brief'?'on':'')+'" data-act="riskVer" data-v="brief" aria-pressed="'+(riskVer==='brief')+'">'+B('省略版','Brief')+'</button></div>':'';
  return sw+'<details class="rpt-pv" id="rptPv"'+(open?' open':'')+'><summary>'+B('报告文本预览（等宽，可手选）','Report text preview (monospace)')+'</summary><pre class="rpt-pre" id="rptPre" data-v="'+v+'">'+esc(reportText(v))+'</pre></details>';
 }
+
+/* ---------- T-135: 目标全 OB UPH 反推 (白班日报). Target UPH is a browser-local setting (localStorage mco1_target_uph), NOT a report override: never counted in 已调整, never in copy notes, never written to cloud. ---------- */
+var TU_KEY='mco1_target_uph';
+function tuTarget(){var v=Number(lsG(TU_KEY,52));return isFinite(v)&&v>=1&&v<=300?Math.round(v):52}
+function tuSet(v){v=Math.round(Number(v));if(!isFinite(v))v=52;v=Math.max(1,Math.min(300,v));lsS(TU_KEY,v);return v}
+function tuNeedH(x){/* estimated remaining person-hours of a dept from noonCalc (post-12:00 Picking wave split: T = need / n, so n*T = need) */
+ if(!x)return null;
+ if(x.T===0)return 0;
+ if(x.parts&&isNum(x.need)&&!x.pend)return x.need;
+ return isNum(x.n)&&isNum(x.T)?x.n*x.T:null;
+}
+function tuCalc(){
+ var d=dayCalc(),rc=noonCalc(),tg=tuTarget(),o={target:tg,now:rc.now,mode:rc.mode,rows:{}};
+ o.Pdone=d.P;o.Hspent=d.netHours;
+ var shipRem=rc.pos.ship.rem,packPpr=ppoDeptEff('pack');
+ o.packPpr=packPpr;o.shipRem=shipRem;
+ o.Prem=isNum(shipRem)&&isNum(packPpr)?Math.round(shipRem*packPpr):null;
+ o.Ptotal=isNum(o.Pdone)&&isNum(o.Prem)?o.Pdone+o.Prem:null;
+ o.Hbudget=isNum(o.Ptotal)&&tg>0?o.Ptotal/tg:null;
+ o.Hrem=isNum(o.Hbudget)&&isNum(o.Hspent)?o.Hbudget-o.Hspent:null;
+ var all=0,okAll=true;
+ POS.forEach(function(p){var x=rc.pos[p],hn=tuNeedH(x);o.rows[p]={x:x,need:hn,n:x.n};if(hn==null)okAll=false;else all+=hn});
+ o.needAll=okAll?all:null;
+ o.slack=isNum(o.Hrem)&&isNum(o.needAll)?o.Hrem-o.needAll:null;
+ o.over=isNum(o.Hrem)&&o.Hrem<=0;
+ POS.forEach(function(p){
+  var r=o.rows[p],x=r.x;
+  r.primary='-';r.secondary='-';r.syncHrs=null;r.soloHrs=null;r.kind='na';
+  if(r.need===0){r.primary=B('已完成','Done');r.kind='done'}
+  else if(isNum(o.Hrem)&&o.Hrem<=0&&r.need!=null){r.primary=B('已超预算','Over budget');r.kind='over'}
+  else if(isNum(o.Hrem)&&o.Hrem>0&&isNum(o.needAll)&&o.needAll>0&&isNum(r.need)&&isNum(r.n)&&r.n>0){
+   r.syncHrs=(o.Hrem*(r.need/o.needAll))/r.n;r.syncEnd=min2hm(o.now+r.syncHrs*60);r.kind='ok';
+   r.primary=B('≤ '+f1(r.syncHrs)+'h 内完成（'+r.syncEnd+' 前）','Finish within ≤ '+f1(r.syncHrs)+'h (by '+r.syncEnd+')');
+  }
+  if(isNum(o.Hrem)&&isNum(o.needAll)&&isNum(r.need)){
+   r.soloBudget=o.Hrem-(o.needAll-r.need);
+   if(r.need===0&&r.soloBudget>0){r.secondary=B('另两岗照常：已完成','Others as-is: done')}
+   else if(r.soloBudget<=0){r.secondary=B('另两岗照常：已超预算','Others as-is: over budget')}
+   else if(isNum(r.n)&&r.n>0){r.soloHrs=r.soloBudget/r.n;r.soloEnd=min2hm(o.now+r.soloHrs*60);
+    r.secondary=B('另两岗照常：最多 '+f1(r.soloHrs)+'h（'+r.soloEnd+' 前）','Others as-is: max '+f1(r.soloHrs)+'h (by '+r.soloEnd+')')}
+  }
+ });
+ return o;
+}
+function tuRemTxt(x,p){
+ if(!isNum(x.rem))return p==='ship'?B('剩余 - 单','- orders left'):B('剩余 - 单（- 件）','- orders (- pcs) left');
+ if(p==='ship')return B('剩余 '+f0(x.rem)+' 单',f0(x.rem)+' orders left');
+ var pc=(!x.parts&&isNum(x.pcs))?f0(x.pcs):null;
+ if(x.parts){var s=0,ok=true;x.parts.forEach(function(r){if(r.pcs!=null)s+=r.pcs;else if(r.q!=null&&x.ppo!=null)s+=r.q*x.ppo;else if(r.q===0){}else ok=false});pc=ok?f0(s):null}
+ return B('剩余 '+f0(x.rem)+' 单（'+(pc!=null?pc:'-')+' 件）',f0(x.rem)+' orders ('+(pc!=null?pc:'-')+' pcs) left');
+}
+function targetUphCard(){
+ var c=tuCalc(),tg=c.target;
+ var h='<section class="rpt-card tu-card" id="tuCard"><div class="rpt-ch"><h3>'+B('目标全 OB UPH 反推','Target full-OB UPH')+'</h3></div>';
+ h+='<div class="tu-inrow"><label class="tu-lbl" for="tuUph">'+B('目标全 OB UPH','Target full-OB UPH')+'</label><div class="tu-st"><button type="button" class="tu-sb" data-tu="-1" aria-label="−">−</button><input class="tu-in" id="tuUph" inputmode="numeric" autocomplete="off" value="'+tg+'" aria-label="'+B('目标全 OB UPH','Target full-OB UPH')+'"><button type="button" class="tu-sb" data-tu="1" aria-label="+">+</button></div></div>';
+ var hrs=function(v){return isNum(v)?f1(v):'-'};
+ var bal=c.slack==null?'-':(c.slack>=0?B('富余 ','surplus ')+f1(c.slack):B('超支 ','over ')+f1(-c.slack));
+ h+='<div class="tu-sum" id="tuSum">'+B('预计总件 ','Est. total pcs ')+'<b>'+f0(c.Ptotal)+'</b>'+B(' 件','')
+  +' · '+B('全 OB 剩余可用 ','Full-OB hours left ')+'<b>'+hrs(c.Hrem)+'</b>'+B(' 人时',' ph')
+  +' · '+B('当前预计需 ','Est. needed now ')+'<b>'+hrs(c.needAll)+'</b>'+B(' 人时',' ph')
+  +' · <b>'+bal+'</b>'+(c.slack!=null?B(' 人时',' ph'):'')
+  +(c.over?'<span class="tu-badge">'+B('已超预算','Over budget')+'</span>':'')+'</div>';
+ h+='<div class="tu-rows">'+POS.map(function(p){var r=c.rows[p],x=r.x;
+  return '<div class="tu-d" data-p="'+p+'"><div class="h"><b>'+PN[p]+'</b>'+tuRemTxt(x,p)+' · '+f0(r.n)+B(' 人',' staff')+'</div>'
+   +'<div class="ln"><div class="p '+(r.kind==='over'?'bad':r.kind==='done'?'ok':'')+'">'+esc(r.primary)+'</div><div class="s">'+esc(r.secondary)+'</div></div></div>'}).join('')+'</div>';
+ return h+'</section>';
+}
 function viewDay(){
  var d=dayCalc(),st=d.handoff==null?'-':d.handoff==='all'?B('全部交接','All handed over'):B('未全部交接','Not all handed');
  return '<section class="rpt-card">'+cardHead('day',B('白班日报','Day shift report'),'<span class="rpt-rb '+(d.handoff==null?'rpt-r-pend':d.handoff==='all'?'rpt-r-low':'rpt-r-mid')+'">'+(d.handoff==null?'○':d.handoff==='all'?'●':'▲')+' '+st+'</span>')
   +'<div class="rpt-kps">'+kp('SLA',d.sla==null?'-':pct2(d.sla),['day.L','day.I'])+kp(B('结单比例','Close ratio'),pct2(d.close),['day.I','day.G'])+kp(B('单效','Orders/h'),f2(d.ue),['day.M','day.hours','day.ibX'])+kp(B('件效','Pieces/h'),f2(d.pe),['day.P','day.hours','day.ibX'])+'</div>'
-  +preBlock('day')+cardFoot('day')+'</section>';
+  +preBlock('day')+cardFoot('day')+'</section>'+targetUphCard();
 }
 function viewNight(){
  var n=nightCalc();
@@ -3405,6 +3490,7 @@ $('#rptZone').addEventListener('click',function(e){var b=e.target.closest('butto
 $('#langSw').addEventListener('click',function(){setTimeout(function(){var l=lsG('pda.lang','zh')==='en'?'en':'zh';if(l!==lang){lang=l;zoneLabels();if(zone==='rpt')renderAll();if(!$('#rptJson').classList.contains('hide'))openJson()}},0)});
 
 $('#rptRoot').addEventListener('click',function(e){
+ var tu=e.target.closest('[data-tu]');if(tu){tuSet(tuTarget()+(+tu.dataset.tu));renderAll();return}
  var b=e.target.closest('[data-act]');if(!b)return;
  var a=b.dataset.act,k=b.dataset.k;
  if(a==='step'){if(holdFired){holdFired=false;return}doStep(k,+b.dataset.d);return}
@@ -3468,6 +3554,7 @@ $('#rptRoot').addEventListener('keydown',function(e){
 $('#rptBd').addEventListener('click',closePanel);
 $('#rptRoot').addEventListener('change',function(e){
  var t=e.target;
+ if(t.id==='tuUph'){var tv=Number(String(t.value).trim());if(String(t.value).trim()===''||!isFinite(tv)){t.value=tuTarget();return}tuSet(tv);renderAll();return}
  if(t.id==='rptDatePick'){selDate=/^\d{4}-\d{2}-\d{2}$/.test(t.value)?t.value:nyParts().date;renderAll();return}
  if(t.id==='rptLead'){lsS(K.lead,t.value.trim());return}
  if(!t.classList.contains('rpt-in'))return;
