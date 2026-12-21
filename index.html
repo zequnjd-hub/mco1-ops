@@ -2112,8 +2112,8 @@ function flushShared(){
 }
 function flushData(){
  SS.tD=null;if(!cloudOn()||!SS.dirtyD)return Promise.resolve(null);
- var d=lsG(K.data,null);if(!d)return Promise.resolve(null);SS.dirtyD=false;
- return cloudPost('save_report',{data:d,updatedAt:+lsG(K.dataAt,0)||Date.now(),by:leadName()}).catch(function(e){SS.dirtyD=true;cloudErr(e);return null});
+ var d=lsG(K.data,null);if(!d)return Promise.resolve(null);if(!lsG('rpt.dataPending',0)){SS.dirtyD=false;return Promise.resolve(null)}/* T-122: only explicit local edits are pushed */SS.dirtyD=false;lsS('rpt.dataPending',0);
+ return cloudPost('save_report',{data:d,updatedAt:+lsG(K.dataAt,0)||Date.now(),by:leadName()}).catch(function(e){SS.dirtyD=true;lsS('rpt.dataPending',1);cloudErr(e);return null});
 }
 var Store={
  loadData:function(){
@@ -2126,7 +2126,7 @@ var Store={
   }
   return migrate(d)},
  saveData:function(d){
-  lsS(K.data,d);lsS(K.dataAt,Date.now());
+  lsS(K.data,d);lsS(K.dataAt,Date.now());lsS('rpt.dataPending',1);/* T-122 */
   if(cloudOn()){SS.dirtyD=true;clearTimeout(SS.tD);SS.tD=setTimeout(flushData,400)}
  },
  loadShared:function(){return normShared(lsG(K.shared,null))},
@@ -2197,6 +2197,7 @@ function belongs(name,sec,sd,arch){
  if(sec.asof)return tsd(sec.asof)===sd;
  return !!arch;/* an archive entry is keyed by its date; top-level sections with no date/asof never belong */
 }
+function topOk0(raw,sd){return !!(raw&&raw.asof&&tsd(raw.asof)===sd)||!!(raw&&raw.date===sd)}
 function scopeOf(raw,sd){
  var today=nyParts().date,arch=raw&&raw.byDate&&typeof raw.byDate==='object'?raw.byDate[sd]:null;
  if(!arch||typeof arch!=='object')arch=null;
@@ -2214,7 +2215,7 @@ function scopeOf(raw,sd){
   sl[S]=r.sec;ok['open.'+S]=r.ok});
  /* v11: a slot the backend marks 暂无数据 with no asof carries placeholder zeros (e.g. absent all 0) -> blank them; v12 keys 06:10/07:10 (+ legacy) */
  ['06:15','07:15','08:15','06:10','07:10','7AM','8AM'].forEach(function(S){var x=sl[S];if(x&&typeof x==='object'&&!x.asof&&String(x.source||'')==='暂无数据'){x=clone(x);x.absent=null;x.support=null;if(!isNum(x.due)&&!isNum(x.present)){x.k=null;x.k7=null}sl[S]=x}});
- out.open={cache:(raw.open&&raw.open.cache)||clone(DEF_DATA.open.cache),slots:sl};
+ out.open={cache:(arch&&arch.open&&arch.open.cache)||((sd===today||topOk0(raw,sd))&&raw.open&&raw.open.cache)||clone(DEF_DATA.open.cache),slots:sl};/* T-122: cache only from selDate */
  var topOk=raw.asof&&tsd(raw.asof)===sd;out.asof=topOk?raw.asof:null;out.source=topOk?raw.source:'暂无数据';
  out.__ok=ok;return out;
 }
@@ -2226,6 +2227,7 @@ function prevDay(d){var t=Date.parse(d+'T12:00:00Z');return isNaN(t)?d:new Date(
 /* an override may only apply when its section has data for selDate; for an empty/other-day section it must have been made on selDate itself (never resurrect another day) */
 function ovOk(k,f){
  var sk=secKey(k);if(!sk)return true;
+ if(ovFieldDate(f)!==selDate)return false;/* T-122 */
  if(dview().__ok[sk])return true;
  var d=nyParts(+f.at||0).date;return !!(+f.at)&&(d===selDate||(sk==='open_night'&&d===prevDay(selDate)));
 }
@@ -2242,7 +2244,25 @@ function reg(key,o){o.key=key;FD[key]=o;return o}
 var POS=['pick','pack','ship'],PN={pick:'Picking',pack:'Packing',ship:'Shipping'};
 /* t98 units: Picking / Packing UPH = pieces per person-hour (件效); Shipping UPH = parcels per person-hour (1 parcel = 1 order) */
 var UPHU={pick:['件/h','pcs/h'],pack:['件/h','pcs/h'],ship:['包裹/h','parcels/h']};
-function nv(k){var f=shared.fields[k];return f&&!f.del&&ovOk(k,f)?f:null}
+/* T-122: manual overrides are scoped by the report date they were made for.
+   New writes are stored under "@<date>|<key>". Legacy flat keys (no date) belong ONLY to the NY date of their `at` timestamp;
+   if a later day overwrote a flat key, that earlier day's last value is recovered from the adjustment log. Never applied across dates. */
+var OVD_RE=/^@(\d{4}-\d{2}-\d{2})\|(.+)$/;
+function ovFieldDate(f){if(!f||typeof f!=='object')return '';if(typeof f.d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(f.d))return f.d;var at=+f.at||0;return at?nyParts(at).date:''}
+function ovFor(k,sd){
+ var dk='@'+sd+'|'+k,f=shared.fields[dk];
+ if(f&&typeof f==='object')return f;
+ var best=null,flat=shared.fields[k];
+ if(flat&&typeof flat==='object'&&ovFieldDate(flat)===sd)best=flat;
+ (shared.log||[]).forEach(function(e){
+  if(!e||e.undone||!Array.isArray(e.ch))return;
+  e.ch.forEach(function(c){if(!c)return;var ck=String(c.k||''),m=OVD_RE.exec(ck);if(m){if(m[1]!==sd)return;ck=m[2]}if(ck!==k)return;
+   var to=c.to;if(to&&typeof to==='object'&&ovFieldDate(to)===sd&&(!best||(+to.at||0)>=(+best.at||0)))best=to});
+ });
+ /* an undo restores the previous value without a log entry: if the flat field is that restored value on sd, it is newer */
+ return best;
+}
+function nv(k){var f=ovFor(k,selDate);return f&&!f.del&&ovOk(k,f)?f:null}
 function eff(k){var f=nv(k);return f?f.v:FD[k].auto()}
 function autoOf(k){return FD[k].auto()}
 var PCHIPS={ob:[{t:'−2',d:-2},{t:'+2',d:2},{t:'+5',d:5}],ib:[{t:'+1',d:1},{t:'+2',d:2},{t:'+5',d:5}],inv:[{t:'+1',d:1},{t:'+2',d:2},{t:'+5',d:5}]};
@@ -2389,11 +2409,12 @@ function commit(changes,lab,opts){
  /* changes: [{k, v}]  v===undefined => reset to auto.  Returns entry or null */
  var now=Date.now(),by=leadName(),ch=[];
  changes.forEach(function(c){
-  var k=c.k,old=shared.fields[k]?clone(shared.fields[k]):null,v=c.v;
+  var k=c.k,sk='@'+selDate+'|'+k,cur=ovFor(k,selDate),old=cur?clone(cur):null,v=c.v;/* T-122: per-date override */
   if(v!==undefined&&FD[k]&&!(k.slice(-2)==='#n')&&v===FD[k].auto())v=undefined;
-  if(v===undefined){if(!nv(k))return;shared.fields[k]={del:1,by:by,at:now}}
-  else{if(nv(k)&&nv(k).v===v)return;shared.fields[k]={v:v,by:by,at:now}}
-  ch.push({k:k,from:old,to:clone(shared.fields[k])});
+  if(v===undefined){if(!nv(k))return;shared.fields[sk]={del:1,by:by,at:now,d:selDate}}
+  else{if(nv(k)&&nv(k).v===v)return;shared.fields[sk]={v:v,by:by,at:now,d:selDate}}
+  shared.fields[k]=clone(shared.fields[sk]);
+  ch.push({k:sk,from:old,to:clone(shared.fields[sk])});
  });
  if(!ch.length)return null;
  var last=shared.log[shared.log.length-1],merge=opts&&opts.merge&&last&&!last.undone&&!last.lab&&!lab&&last.by===by&&now-last.at<8000&&last.ch.length===1&&ch.length===1&&last.ch[0].k===ch[0].k;
@@ -2405,12 +2426,15 @@ function commit(changes,lab,opts){
 function undoEntry(id){
  var e=shared.log.filter(function(x){return x.id===id})[0];if(!e||e.undone)return;
  var now=Date.now(),by=leadName();
- e.ch.forEach(function(c){var f=c.from;shared.fields[c.k]=(f&&!f.del)?{v:f.v,by:by,at:now}:{del:1,by:by,at:now}});
+ e.ch.forEach(function(c){var f=c.from,m=OVD_RE.exec(String(c.k||'')),lk=m?m[2]:c.k,d=m?m[1]:(f&&ovFieldDate(f))||nyParts(e.at).date;
+  /* T-122: undo restores within the date the entry belongs to; keep the original timestamp so the restored value stays on that date */
+  var rec=(f&&!f.del)?{v:f.v,by:by,at:(+f.at||now),d:d}:{del:1,by:by,at:now,d:d};
+  shared.fields['@'+d+'|'+lk]=rec;shared.fields[lk]=clone(rec)});
  e.undone=true;persist();renderAll();
 }
 function describe(e){
  if(e.lab)return e.lab;
- var c=e.ch[0];if(!c)return '';var o=FD[c.k];
+ var c0=e.ch[0];if(!c0)return '';var c=(function(x){var m=OVD_RE.exec(String(x.k||''));if(!m)return x;var y=clone(x);y.k=m[2];return y})(c0);var o=FD[c.k];/* T-122 */
  if(!o){var bo=FD[c.k.replace('#n','')];return (bo?B(bo.l[0],bo.l[1]):c.k)+' '+B('备注','note')+(c.to&&!c.to.del?' → '+c.to.v:' '+B('清除','cleared'))}
  var to=c.to&&!c.to.del?c.to.v:undefined,from=c.from&&!c.from.del?c.from.v:autoOf(c.k);
  var name=B(o.l[0],o.l[1]);
@@ -2428,10 +2452,10 @@ function setVal(k,v,opts){
 }
 function lastEdit(){
  /* only fields that are CURRENTLY adjusted (not reset, not legacy/unknown keys) */
- var best=null;allActiveKeys().forEach(function(k){var f=shared.fields[k];if(!best||(f.at||0)>best.at)best=f});return best;
+ var best=null;allActiveKeys().forEach(function(k){var f=ovFor(k,selDate);if(f&&(!best||(f.at||0)>best.at))best=f});return best;
 }
 function adjKeysCount(keys){var n=0;keys.forEach(function(k){if(isAdj(k))n++});return n}
-function allActiveKeys(){return Object.keys(shared.fields).filter(function(k){return FD[k]&&!shared.fields[k].del})}
+function allActiveKeys(){/* T-122: only overrides active on selDate */var ks={};Object.keys(shared.fields).forEach(function(k){var m=OVD_RE.exec(k);ks[m?m[2]:k]=1});return Object.keys(ks).filter(function(k){return FD[k]&&!!nv(k)})}
 
 /* ---------- calculations (pure; read via eff()) ---------- */
 function f2(v){return isNum(v)?v.toFixed(2):'-'}
@@ -3430,7 +3454,11 @@ Store.onRemote=function(j){
    if(JSON.stringify(nd)!==JSON.stringify(data)){data=nd;lsS(K.data,data);ch=true}
    if(rat>0)lsS(K.dataAt,rat);else if(lat===0)lsS(K.dataAt,1);/* adopt once, avoid loops */
    if(rat>0||lat===0)ch=true;
-  }else if(lat>rat&&rat>0&&(+rd.v||0)>=4)SS.dirtyD=true;
+  }else if(lat>rat&&rat>0&&(+rd.v||0)>=4){
+   /* T-122: cloud report data is written by pull_mco1 / explicit paste only. A browser whose local dataAt is ahead of the cloud
+      (clock skew, stale cache) must NOT push its cached snapshot back, which could overwrite fresh pulls with old data. */
+   if(lat>Date.now()+120000){var nd2=migrate(clone(rd));if(JSON.stringify(nd2)!==JSON.stringify(data)){data=nd2;ch=true}lsS(K.data,data);lsS(K.dataAt,rat);ch=true}
+  }
  }else if(lat>0)SS.dirtyD=true;
  if(ch)rerenderSafe();
  return ch;
