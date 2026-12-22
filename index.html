@@ -2188,7 +2188,7 @@ var Store={
   var p=fetchJson(u+(u.indexOf('?')<0?'?':'&')+'action=get_reports&t='+Date.now(),{method:'GET',cache:'no-store'},15000).then(function(j){
    if(j.ok===false)throw new Error(j.error||'server error');
    var ch=false;try{ch=Store.onRemote?!!Store.onRemote(j):false}catch(e){}
-   cloudOk();
+   cloudOk();snapEnsure();
    if(SS.dirtyS)flushShared();if(SS.dirtyD)flushData();
    return {ok:true,changed:ch};
   }).catch(function(e){cloudErr(e);return {ok:false,error:String(e&&e.message||e)}}).then(function(r){SS.pulling=null;return r});
@@ -2235,8 +2235,8 @@ function belongs(name,sec,sd,arch){
   return !!arch&&!sec.date&&!dr&&!sec.asof;
  }
  if(name==='open_night'){
+  if(sec.date)return sec.date===sd;/* date first: a past day re-pulled today has today's asof */
   if(sec.asof)return cachedTimestampDate(sec.asof)===sd;
-  if(sec.date)return sec.date===sd;
   return !!arch;
  }
  if(sec.date)return sec.date===sd;
@@ -2244,9 +2244,24 @@ function belongs(name,sec,sd,arch){
  return !!arch;/* an archive entry is keyed by its date; top-level sections with no date/asof never belong */
 }
 function topOk0(raw,sd){return !!(raw&&raw.asof&&cachedTimestampDate(raw.asof)===sd)||!!(raw&&raw.date===sd)}
+/* Days older than a week are archived in the "Snapshots" sheet; they are fetched only when that date is opened (never written back). */
+var SNAP={};/* date -> {at:<dataAt it was fetched for>, bucket, prev, busy} */
+function snapBucket(d){return SNAP[d]&&SNAP[d].bucket||null}
+function snapEnsure(){
+ var d=selDate,u=cloudUrl();if(!u||!(d<nyTimeParts().date))return;
+ var at=+storageGet(K.dataAt,0)||0,c=SNAP[d];if(c&&(c.busy||c.at===at))return;
+ c=SNAP[d]=c||{bucket:null,prev:{}};c.busy=true;
+ fetchJson(u+(u.indexOf('?')<0?'?':'&')+'action=get_snapshot&date='+d+'&t='+Date.now(),{method:'GET',cache:'no-store'},15000).then(function(j){
+  c.busy=false;c.at=at;
+  if(!j||j.ok!==true||j.date!==d)return;/* backend without snapshots yet */
+  var b=j.snapshot;if(b&&typeof b==='object'&&!Array.isArray(b)){if(b.open)normOpenSlots(b.open);c.bucket=b}
+  c.prev=j.prev_days&&typeof j.prev_days==='object'?j.prev_days:{};
+  if(selDate===d)rerenderSafe();
+ },function(){c.busy=false});/* retried on the next cloud poll */
+}
 function scopeOf(raw,sd){
  var today=nyTimeParts().date,arch=raw&&raw.byDate&&typeof raw.byDate==='object'?raw.byDate[sd]:null;
- if(!arch||typeof arch!=='object')arch=null;
+ if(!arch||typeof arch!=='object')arch=snapBucket(sd);
  var cand=function(get){/* today: top-level first, then byDate; past/other days: byDate first, then top-level */
   var t={v:get(raw),a:0},b={v:arch?get(arch):null,a:1};return sd===today?[t,b]:[b,t]};
  var ok={},out={v:4,date:sd,shift:raw.shift,byDate:undefined};
@@ -2360,6 +2375,7 @@ function ppoHist(){
  Object.keys(bd).forEach(function(d){var r=bd[d]&&bd[d].day_report;if(r&&typeof r==='object'&&belongs('day_report',r,d,true))add(d,r.M,r.P)});
  var tr=raw.day_report;if(tr&&typeof tr==='object'){var td=tr.date||(tr.asof?cachedTimestampDate(tr.asof):'');if(td)add(td,tr.M,tr.P)}
  Object.keys(h).forEach(function(d){var r=h[d];if(r&&typeof r==='object')add(d,r.M,r.P)});
+ var sp=SNAP[selDate]&&SNAP[selDate].prev||{};Object.keys(sp).forEach(function(d){var r=sp[d];if(r)add(d,r.M,r.P)});
  var ds=Object.keys(m).sort().reverse().slice(0,3).sort(),t=0;ds.forEach(function(d){t+=m[d]});
  return {dates:ds,avg:ds.length?Math.round(t/ds.length*1000)/1000:null};
 }
@@ -2680,7 +2696,7 @@ function runSyncLocked(type,lockId){
      var bd=j&&j.data&&j.data.byDate&&j.data.byDate[selDate]||j&&j.data||{};
      var pNew=type==='people'&&bd.people_asof&&bd.people_asof!==beforePpl;
      var wNew=type==='workload'&&bd.workload_asof&&bd.workload_asof!==beforeWrk;
-     if(j&&j.ok!==false&&j.data&&typeof j.data==="object"&&((+j.dataAt||0)>beforeAt||pNew||wNew)){try{Store.onRemote(j)}catch(e){}res(true)}else next(i)
+     if(j&&j.ok!==false&&j.data&&typeof j.data==="object"&&((+j.dataAt||0)>beforeAt||pNew||wNew)){try{Store.onRemote(j);snapEnsure()}catch(e){}res(true)}else next(i)
     },function(){next(i)})}catch(e){next(i)}
    }
    once(1);
@@ -3730,7 +3746,7 @@ $('#rptBd').addEventListener('click',closeAdjustDrawer);
 $('#rptRoot').addEventListener('change',function(e){
  var t=e.target;
  if(t.id==='tuUph'){var tv=Number(String(t.value).trim());if(String(t.value).trim()===''||!isFinite(tv)){t.value=targetUphValue();return}saveTargetUph(tv);renderAll();return}
- if(t.id==='rptDatePick'){selDate=/^\d{4}-\d{2}-\d{2}$/.test(t.value)?t.value:nyTimeParts().date;renderAll();return}
+ if(t.id==='rptDatePick'){selDate=/^\d{4}-\d{2}-\d{2}$/.test(t.value)?t.value:nyTimeParts().date;renderAll();snapEnsure();return}
  if(t.id==='rptLead'){storageSet(K.lead,t.value.trim());return}
  if(!t.classList.contains('rpt-in'))return;
  var k=t.dataset.k,o=FD[k],raw=t.value.trim();
