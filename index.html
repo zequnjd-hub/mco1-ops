@@ -271,6 +271,7 @@ body.rpt-on{padding-bottom:30px}
 .tu-kp .v{font-size:18px;font-weight:800;color:var(--tx);margin-top:2px;line-height:1.2}
 .tu-kp .v.bad{color:var(--rd)}.tu-kp .v.ok{color:var(--gr)}
 .tu-kp .sub{font-size:11.5px;color:var(--mu);margin-top:2px}
+.tu-kp .sub.bad{color:var(--rd)}.tu-kp .sub.ok{color:var(--gr)}
 .rpt-card{background:var(--card);border:1px solid var(--bd);border-radius:var(--r);padding:14px;margin-bottom:12px}
 .rpt-ch{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
 .rpt-ch h3{margin:0;font-size:16px}
@@ -520,14 +521,13 @@ em.am{font-style:normal;font-size:12px;font-weight:800;color:var(--am);backgroun
 .tu-in{width:84px;height:40px;text-align:center;font:inherit;font-size:18px;font-weight:800;border:1px solid var(--bd);border-radius:10px;font-variant-numeric:tabular-nums;background:#fff}
 .tu-badge{display:inline-block;margin-left:6px;font-size:12px;font-weight:800;border-radius:999px;padding:1px 8px;background:var(--rdl);color:var(--rd);border:1px solid var(--rdb)}
 .tu-rows{display:grid;gap:6px}
-.tu-d .ln{display:flex;flex-wrap:wrap;gap:2px 18px;align-items:baseline;margin-top:2px}
+.tu-d .ln{margin-top:2px}
 .tu-d{border:1px solid var(--bd);border-radius:8px;padding:7px 10px;background:#fff;min-width:0}
 .tu-d .h{font-size:12px;color:var(--mu);line-height:1.45}
 .tu-d .h b{font-size:14px;color:var(--tx);margin-right:8px}
 .tu-d .p{font-weight:800;font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .tu-d .p.bad{color:var(--rd)}.tu-d .p.ok{color:var(--gr)}
-.tu-d .s{font-size:12px;color:var(--mu);white-space:nowrap}
-@media(max-width:760px){.tu-d{grid-template-columns:1fr}.tu-d .p,.tu-d .s{white-space:normal}}
+@media(max-width:760px){.tu-d{grid-template-columns:1fr}.tu-d .p{white-space:normal}}
 </style>
 </head>
 <body>
@@ -3056,28 +3056,48 @@ function fullDayBudgetCalc(){
  o.Ptotal=isNum(o.Pdone)&&isNum(o.Prem)?o.Pdone+o.Prem:null;
  o.Hbudget=isNum(o.Ptotal)&&tg>0?o.Ptotal/tg:null;
  o.Hrem=isNum(o.Hbudget)&&isNum(o.Hspent)?o.Hbudget-o.Hspent:null;
- var all=0,okAll=true;
- POS.forEach(function(p){var x=rc.pos[p],hn=deptNeedPersonHours(x);o.rows[p]={x:x,need:hn,n:x.n};if(hn==null)okAll=false;else all+=hn});
- o.needAll=okAll?all:null;
- o.slack=isNum(o.Hrem)&&isNum(o.needAll)?o.Hrem-o.needAll:null;
  o.over=isNum(o.Hrem)&&o.Hrem<=0;
+ POS.forEach(function(p){var x=rc.pos[p];o.rows[p]={x:x,need:deptNeedPersonHours(x),n:x.n}});
+ /* Linked finish times: the first unfinished dept among Picking -> Packing (+1h) -> Shipping (+0.5h more) is the base (offset 0). */
+ var pickDone=o.rows.pick.need===0,packDone=o.rows.pack.need===0;
+ var offsets=pickDone?(packDone?{ship:0}:{pack:0,ship:0.5}):{pick:0,pack:1,ship:1.5};
+ var active=[];
+ POS.forEach(function(p){var r=o.rows[p];r.offset=offsets[p];r.primary='-';r.syncHrs=null;r.syncPh=null;r.kind='na';
+  r.active=r.offset!=null&&r.need!==0&&r.need!=null&&isNum(r.n)&&r.n>0;if(r.active)active.push(r)});
+ /* Solve base t from sum over active depts of n * max(0, t + offset) = Hrem (piecewise linear; t may be < 0 when the budget cannot cover the staggered tail). */
+ var baseT=null;
+ if(isNum(o.Hrem)&&o.Hrem>0&&active.length){
+  var breaks=active.map(function(r){return -r.offset}).sort(function(a,b){return a-b});
+  for(var i=0;i<breaks.length&&baseT==null;i++){
+   var lo=breaks[i],hi=i+1<breaks.length?breaks[i+1]:Infinity,nSum=0,nOffSum=0;
+   active.forEach(function(r){if(r.offset>=-lo-1e-9){nSum+=r.n;nOffSum+=r.n*r.offset}});
+   if(nSum<=0)continue;
+   var t=(o.Hrem-nOffSum)/nSum;
+   if(t>lo-1e-9&&(t<=hi+1e-9||hi===Infinity))baseT=t;
+  }
+ }
  POS.forEach(function(p){
-  var r=o.rows[p],x=r.x;
-  r.primary='-';r.secondary='-';r.syncHrs=null;r.soloHrs=null;r.kind='na';
-  if(r.need===0){r.primary=biText('已完成','Done');r.kind='done'}
-  else if(isNum(o.Hrem)&&o.Hrem<=0&&r.need!=null){r.primary=biText('已超预算','Over budget');r.kind='over'}
-  else if(isNum(o.Hrem)&&o.Hrem>0&&isNum(o.needAll)&&o.needAll>0&&isNum(r.need)&&isNum(r.n)&&r.n>0){
-   r.syncPh=o.Hrem*(r.need/o.needAll);r.syncHrs=r.syncPh/r.n;r.syncEnd=minutesToHm(o.now+r.syncHrs*60);r.kind='ok';
-   r.primary=biText('反推可用 '+format1(r.syncPh)+' 人时 / ≤ '+format1(r.syncHrs)+'h（'+r.syncEnd+' 前）','Avail '+format1(r.syncPh)+' ph / ≤ '+format1(r.syncHrs)+'h (by '+r.syncEnd+')');
-  }
-  if(isNum(o.Hrem)&&isNum(o.needAll)&&isNum(r.need)){
-   r.soloBudget=o.Hrem-(o.needAll-r.need);
-   if(r.need===0&&r.soloBudget>0){r.secondary=biText('另两岗照常：已完成','Others as-is: done')}
-   else if(r.soloBudget<=0){r.secondary=biText('另两岗照常：已超预算','Others as-is: over budget')}
-   else if(isNum(r.n)&&r.n>0){r.soloHrs=r.soloBudget/r.n;r.soloEnd=minutesToHm(o.now+r.soloHrs*60);
-    r.secondary=biText('另两岗照常：最多 '+format1(r.soloBudget)+' 人时 / '+format1(r.soloHrs)+'h（'+r.soloEnd+' 前）','Others as-is: max '+format1(r.soloBudget)+' ph / '+format1(r.soloHrs)+'h (by '+r.soloEnd+')')}
-  }
+  var r=o.rows[p];
+  if(r.need===0){r.primary=biText('已完成','Done');r.kind='done';return}
+  if(!r.active)return;
+  if(o.over){r.primary=biText('已超预算','Over budget');r.kind='over';return}
+  if(baseT==null)return;
+  var hrs=baseT+r.offset;
+  if(hrs<=1e-9){r.primary=biText('已超预算','Over budget');r.kind='over';return}
+  r.syncHrs=hrs;r.syncPh=r.n*hrs;r.syncEnd=minutesToHm(o.now+hrs*60);r.kind='ok';
+  var linkZh='',linkEn='';
+  if(p==='pack'&&!pickDone){linkZh='（Picking +1h）';linkEn=' (Picking +1h)'}
+  if(p==='ship'&&!packDone){linkZh='（Packing +0.5h）';linkEn=' (Packing +0.5h)'}
+  r.primary=biText('最晚 '+r.syncEnd+' 结束'+linkZh+' · 可用 '+format1(r.syncPh)+' 人时（≤ '+format1(hrs)+'h）','Finish by '+r.syncEnd+linkEn+' · '+format1(r.syncPh)+' ph (≤ '+format1(hrs)+'h)');
  });
+ /* Standard target schedule: each active dept works until its configured target end (default 14:00 / 15:00 / 15:30). */
+ var schedRem=0,schedOk=active.length>0||POS.every(function(p){return o.rows[p].need===0});
+ active.forEach(function(r){if(!isNum(r.x.tgt)){schedOk=false;return}schedRem+=r.n*Math.max(0,(r.x.tgt-o.now)/60)});
+ o.schedTargets=POS.map(function(p){return isNum(rc.pos[p].tgt)?minutesToHm(rc.pos[p].tgt):'-'}).join('/');
+ o.schedRemPh=schedOk?schedRem:null;
+ o.schedTotalPh=schedOk&&isNum(o.Hspent)?o.Hspent+schedRem:null;
+ o.schedUph=isNum(o.Ptotal)&&o.Ptotal>0&&isNum(o.schedTotalPh)&&o.schedTotalPh>0?o.Ptotal/o.schedTotalPh:null;
+ o.schedSlack=isNum(o.Hbudget)&&isNum(o.schedTotalPh)?o.Hbudget-o.schedTotalPh:null;
  return o;
 }
 function budgetDeptRemainingText(x,p){
@@ -3090,7 +3110,8 @@ function budgetDeptRemainingText(x,p){
 function renderDayBudgetCard(){
  var c=fullDayBudgetCalc(),tg=c.target,d=dayCalc();
  var hrs=function(v){return isNum(v)?format1(v)+biText(' 人时',' ph'):'-'};
- var bal=c.slack==null?'-':(c.slack>=0?biText('富余 ','surplus ')+format1(c.slack)+biText(' 人时',' ph'):biText('超支 ','over ')+format1(-c.slack)+biText(' 人时',' ph'));
+ var bal=c.schedSlack==null?'-':(c.schedSlack>=0?biText('富余 ','surplus ')+format1(c.schedSlack)+biText(' 人时',' ph'):biText('超支 ','over ')+format1(-c.schedSlack)+biText(' 人时',' ph'));
+ var uphTxt=c.schedUph==null?'-':biText('预计全 OB UPH ','Est. full-OB UPH ')+format1(c.schedUph);
  var ibSub=isNum(d.ibX)&&d.ibX>0?biText('已扣 IB ','Deducted IB ')+(+d.ibX.toFixed(2))+'h':biText('OBP 净工时','OBP net hours');
  var h='<section class="rpt-card tu-card" id="tuCard"><div class="rpt-ch"><h3>'+biText('全天目标预算与反推工时','Full-day Target Budget & Reverse-Calc Hours')+'</h3>'+(c.over?'<span class="tu-badge">'+biText('已超预算','Over budget')+'</span>':'')+'</div>';
  h+='<div class="tu-inrow"><label class="tu-lbl" for="tuUph">'+biText('目标全 OB UPH','Target full-OB UPH')+'</label><div class="tu-st"><button type="button" class="tu-sb" data-tu="-1" aria-label="−">−</button><input class="tu-in" id="tuUph" inputmode="numeric" autocomplete="off" value="'+tg+'" aria-label="'+biText('目标全 OB UPH','Target full-OB UPH')+'"><button type="button" class="tu-sb" data-tu="1" aria-label="+">+</button></div></div>';
@@ -3098,11 +3119,11 @@ function renderDayBudgetCard(){
   +'<div class="tu-kp"><div class="k">'+biText('全天目标预算','Full-day budget')+'</div><div class="v">'+hrs(c.Hbudget)+'</div><div class="sub">'+biText('预计总件 ','Est. total ')+formatInt(c.Ptotal)+biText(' 件',' pcs')+'</div></div>'
   +'<div class="tu-kp"><div class="k">'+biText('已用净工时','Net hours used')+'</div><div class="v">'+hrs(c.Hspent)+'</div><div class="sub">'+ibSub+'</div></div>'
   +'<div class="tu-kp"><div class="k">'+biText('剩余可用预算','Remaining budget')+'</div><div class="v '+(c.over?'bad':(isNum(c.Hrem)&&c.Hrem>0?'ok':''))+'">'+hrs(c.Hrem)+'</div><div class="sub">'+biText('目标预算 − 已用','Budget − used')+'</div></div>'
-  +'<div class="tu-kp"><div class="k">'+biText('当前预计需 / 富余','Est. need / slack')+'</div><div class="v '+(c.slack!=null&&c.slack<0?'bad':(c.slack!=null?'ok':''))+'">'+hrs(c.needAll)+'</div><div class="sub">'+bal+'</div></div>'
+  +'<div class="tu-kp"><div class="k">'+biText('按 '+c.schedTargets+' 结束','Finish by '+c.schedTargets)+'</div><div class="v">'+hrs(c.schedTotalPh)+'</div><div class="sub '+(c.schedSlack!=null&&c.schedSlack<0?'bad':(c.schedSlack!=null?'ok':''))+'">'+uphTxt+' · '+bal+'</div></div>'
   +'</div>';
  h+='<div class="tu-rows">'+POS.map(function(p){var r=c.rows[p],x=r.x;
   return '<div class="tu-d" data-p="'+p+'"><div class="h"><b>'+PN[p]+'</b>'+budgetDeptRemainingText(x,p)+' · '+formatInt(r.n)+biText(' 人',' staff')+'</div>'
-   +'<div class="ln"><div class="p '+(r.kind==='over'?'bad':r.kind==='done'?'ok':'')+'">'+escapeHtml(r.primary)+'</div><div class="s">'+escapeHtml(r.secondary)+'</div></div></div>'}).join('')+'</div>';
+   +'<div class="ln"><div class="p '+(r.kind==='over'?'bad':r.kind==='done'?'ok':'')+'">'+escapeHtml(r.primary)+'</div></div></div>'}).join('')+'</div>';
  return h+'</section>';
 }
 function renderDayReport(){
