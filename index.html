@@ -2379,8 +2379,14 @@ POS.forEach(function(p,i){
  registerField('noon.remain.'+p,{t:'num',l:[PN[p]+' 剩余单量（单）',PN[p]+' remaining orders'],min:0,max:200000,step:50,note:function(){return remNote(p)},auto:function(){return remInfo(p).v}});
 });
 /* ---- t98: remaining orders. 12:00 前 = PREDICTED (current WMS remaining + expected new orders); 12:00 后 = current WMS remaining ---- */
+/* Remaining work. Packing's own backlog comes from ToC Outbound, Planned Handover Time = today:
+   Picked = picked, not packed; Outbound Completed = label printed, not scanned into a container. Older snapshots only have the live board. */
+function remainNow(){
+ var R=dateField('noon.remain',null)||{};if(!isNum(R.today_picked)||!isNum(R.today_picked_units)||!isNum(R.today_labelled))return R;
+ var o={};for(var k in R)o[k]=R[k];o.unseed=0;o.unseed_units=0;o.uncheck=R.today_picked;o.uncheck_units=R.today_picked_units;o.unbag=R.today_labelled;o.today=true;return o;
+}
 function remCur(p){/* current WMS remaining orders (unchanged v14 logic) */
- var R=dateField('noon.remain',{});function sumRemainFields(a){var t=0;for(var i=0;i<a.length;i++){if(!isNum(R[a[i]]))return null;t+=R[a[i]]}return t}
+ var R=remainNow();function sumRemainFields(a){var t=0;for(var i=0;i<a.length;i++){if(!isNum(R[a[i]]))return null;t+=R[a[i]]}return t}
  var pc=sumRemainFields(['unwave','unpick','unseed','uncheck']);
  return p==='pick'?sumRemainFields(['unwave','unpick']):p==='pack'?(pc==null?null:pc+numberOrZero(effectiveValue('noon.prePrint'))):(pc==null||!isNum(R.unbag)?null:pc+R.unbag);
 }
@@ -2442,7 +2448,7 @@ function ji7dHist(){
 }
 function remUnitsCur(p){
  if(p==='ship')return null;
- var R=dateField('noon.remain',{});
+ var R=remainNow();
  function sumU(a){var t=0;for(var i=0;i<a.length;i++){if(!isNum(R[a[i]]))return null;t+=R[a[i]]}return t}
  return p==='pick'?sumU(['unwave_units','unpick_units']):sumU(['unwave_units','unpick_units','unseed_units','uncheck_units']);
 }
@@ -2532,12 +2538,12 @@ function ppoDeptNote(p){var lg=ppoLegacy();if(lg!=null&&!ppoDeptReset(p)&&!activ
  registerField('noon.ppo.'+p,{t:'num',l:[PN[p]+' 单多比例（件/单）',PN[p]+' pcs/order ratio'],min:0.5,max:3,step:0.01,dec:3,note:function(){return ppoDeptNote(p)},auto:function(){return ppoDeptAuto(p)}});
 });
 function ppoDeptEff(p){var v=effectiveValue('noon.ppo.'+p);return isNum(v)&&v>0?v:null}
-registerField('noon.prePrint',{t:'num',l:['爆品提前打单未打包（加到Packing）','Pre-printed, unpacked (adds to Packing)'],min:0,max:50000,step:10,chips:[{t:'不加 0',e:'Do not add',v:0}],note:function(){var u=dateField('noon.remain.unbag',null);return isNum(u)?biText('自动 = Not Containerized '+formatInt(u)+' − 正常等待量 '+formatInt(effectiveValue('noon.unbagBase'))+'，低于正常量按 0','Auto = Not Containerized '+formatInt(u)+' − normal queue '+formatInt(effectiveValue('noon.unbagBase'))+', min 0'):''},auto:prePrintAuto});
+registerField('noon.prePrint',{t:'num',l:['爆品提前打单未打包（加到Packing）','Pre-printed, unpacked (adds to Packing)'],min:0,max:50000,step:10,chips:[{t:'不加 0',e:'Do not add',v:0}],note:function(){var u=numberOrNull(remainNow().unbag);return isNum(u)?biText('自动 = '+(remainNow().today?'今天 Outbound Completed ':'Not Containerized ')+formatInt(u)+' − 正常等待量 '+formatInt(effectiveValue('noon.unbagBase'))+'，低于正常量按 0','Auto = Not Containerized '+formatInt(u)+' − normal queue '+formatInt(effectiveValue('noon.unbagBase'))+', min 0'):''},auto:prePrintAuto});
 /* Kevin 2026-12-26: labels printed ahead leave Not Pack and wait in Not Containerized, but still need packing. Above the normal queue (400; set 0 when none is waiting on the floor) they are pre-printed, unpacked. Only for snapshots with live units, so older reports do not change. */
-registerField('noon.unbagBase',{t:'num',l:['Not Containerized 正常等待量','Normal Not Containerized queue'],min:0,max:5000,step:50,chips:[{t:'现场没货 0',e:'None on floor 0',v:0},{t:'300',v:300},{t:'400',v:400}],auto:function(){return 400}});
+registerField('noon.unbagBase',{t:'num',l:['打包后等扫描的正常量','Normal queue after packing'],min:0,max:5000,step:50,chips:[{t:'现场没货 0',e:'None on floor 0',v:0},{t:'300',v:300},{t:'400',v:400}],auto:function(){return 400}});
 function prePrintAuto(){
  var v=dateField('noon.remain.pre_print_unpacked',null);if(isNum(v))return v;
- var u=dateField('noon.remain.unbag',null);if(!isNum(u)||!isNum(dateField('noon.remain.unwave_units',null)))return null;
+ var u=numberOrNull(remainNow().unbag);if(!isNum(u)||!isNum(dateField('noon.remain.unwave_units',null)))return null;
  return Math.max(0,u-numberOrZero(effectiveValue('noon.unbagBase')));
 }
 registerField('noon.assess',{t:'text',l:['综合评估（可改一句）','Assessment (editable)'],auto:function(){return noonAuto().assess}});
@@ -3314,7 +3320,7 @@ function shiftUphForecast(){
  var tc=dateField('day_report.timecard',null),pa=dateField('day_report.people_asof',null),reg=effectiveValue('day.regH');
  o.tc=Array.isArray(tc)&&tc.length?tc:null;
  if(pa){var m=hmToMinutes(timestampToHm(pa));if(m!=null)o.now=m}
- var u=remUnitsInfo('pack'),R=dateField('noon.remain',{}),ship=rc.pos.ship.rem,ppr=ppoDeptEff('pack');
+ var u=remUnitsInfo('pack'),R=remainNow(),ship=rc.pos.ship.rem,ppr=ppoDeptEff('pack');
  o.left=u.hasUnits?(isNum(u.v)?u.v-u.pre:null):isNum(ship)&&isNum(R.unbag)&&isNum(ppr)?Math.max(0,Math.round((ship-R.unbag)*ppr)):null;
  o.pieces=isNum(o.done)&&isNum(o.left)?o.done+o.left:null;
  /* hours one person still works: up to the hours per person and the normal finish; a meal not taken yet costs 30 min */
@@ -3488,10 +3494,10 @@ function renderRiskDept(p,c){
 }
 /* pieces straight from the right-hand WMS chart */
 function unitsBlock(x,p){
- var R=dateField('noon.remain',{}),f=[['Not Waving','unwave_units'],['Not Finish Picking','unpick_units']].concat(p==='pack'?[['Not Finish Rebin','unseed_units'],['Not Pack','uncheck_units']]:[]),u=x.ui,
+ var R=remainNow(),f=[['Not Waving','unwave_units'],['Not Finish Picking','unpick_units']].concat(p==='pack'?R.today?[[biText('今天 Picked（拣完未打包）','Today Picked, not packed'),'uncheck_units']]:[['Not Finish Rebin','unseed_units'],['Not Pack','uncheck_units']]:[]),u=x.ui,
   row=function(a,v,b){return '<div style="display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--bd)'+(b?';font-weight:800;font-size:20px':'')+'"><span>'+a+'</span><span>'+v+biText(' 件',' pcs')+'</span></div>'};
  return '<div class="rpt-it un-b">'+f.filter(function(a){return R[a[1]]>0}).map(function(a){return row(a[0],formatInt(R[a[1]]))}).join('')
-  +row(biText('WMS 右侧图合计','WMS Units chart total'),formatInt(u.cur),!u.pre&&x.mode==='post')
+  +row((R.today?biText('WMS 件数合计','WMS pieces'):biText('WMS 右侧图合计','WMS Units chart total')),formatInt(u.cur),!u.pre&&x.mode==='post')
   +(u.pre?row(biText('+ 提前打单未打包','+ Pre-printed, unpacked'),formatInt(u.pre)):'')
   +(x.mode==='pre'?row(biText('+ 预计还会进','+ Expected new'),formatInt(u.incUnits)):'')
   +(u.pre||x.mode==='pre'?row(biText('本岗剩余','Remaining'),formatInt(x.pcs),true):'')+'</div>';
@@ -3785,7 +3791,7 @@ var SPEC={
  night_report:{n:['N','pieces','hours','due','present']},
  open:{n:OPEN_N,tm:OPEN_TM},
  open_night:{n:['due','present','avg_uph','absent.Lyneer','absent.WFE','absent.GS','absent.Central','absent.EMEC']},
- noon:{n:['present_all','day_eff','support.ib.pick','support.ib.pack','support.ib.ship','support.inv.pick','support.inv.pack','support.inv.ship','people.pick','people.pack','people.ship','people.ws','day_out.pick','day_out.ship','remain.unwave','remain.unpick','remain.unseed','remain.uncheck','remain.unbag','remain.unwave_units','remain.unpick_units','remain.unseed_units','remain.uncheck_units','remain.pre_print_unpacked','ji_7d','remain.single','remain.top','remain.mix','total_orders','pick_uph_live.single','pick_uph_live.mix','pick_uph_live.hot','pick_uph','pack_uph','ship_uph'],tm:['now','targets.pick','targets.pack','targets.ship']}
+ noon:{n:['present_all','day_eff','support.ib.pick','support.ib.pack','support.ib.ship','support.inv.pick','support.inv.pack','support.inv.ship','people.pick','people.pack','people.ship','people.ws','day_out.pick','day_out.ship','remain.unwave','remain.unpick','remain.unseed','remain.uncheck','remain.unbag','remain.unwave_units','remain.unpick_units','remain.unseed_units','remain.uncheck_units','remain.pre_print_unpacked','remain.today_to_pick','remain.today_picked','remain.today_picked_units','remain.today_labelled','ji_7d','remain.single','remain.top','remain.mix','total_orders','pick_uph_live.single','pick_uph_live.mix','pick_uph_live.hot','pick_uph','pack_uph','ship_uph'],tm:['now','targets.pick','targets.pack','targets.ship']}
 };
 function getPath(o,p){var a=p.split('.');for(var i=0;i<a.length;i++){if(o==null||typeof o!=='object')return undefined;o=o[a[i]]}return o}
 function upgradeImport(j,warns){
