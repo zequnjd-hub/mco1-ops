@@ -2386,12 +2386,26 @@ function dayGk(){
  if(k==null)for(i=0;i<DSLOTS.length;i++){v=effectiveValue('open.'+DSLOTS[i]+'.k');if(isNum(v)&&v>0){k=v;break}}
  return {G:G,k:k==null?1.43:k};
 }
+/* share of the day's new orders already received at HH:00. Seed = 2026-12-26; replaced by the backend's own mean of recorded days (noon.arr_curve). */
+var ARR_SEED={6:0.256,7:0.294,8:0.337,9:0.421,10:0.556,11:0.731,12:1};
+function arrivedShare(){
+ var m=hmToMinutes(dateField('noon.now',null)),c=dateField('noon.arr_curve',null)||ARR_SEED;if(m==null||m<360)return null;if(m>=720)return 1;
+ var h=Math.floor(m/60),a=c[h],b=c[h+1];return isNum(a)&&isNum(b)?a+(b-a)*(m%60)/60:null;
+}
+/* orders still to come. Opening estimate = G x k - received; pace estimate = what came since opening, scaled by the usual arrival curve.
+   The later it is, the more the pace counts, so the coefficient fades out hour by hour and is 0 at 12:00. */
+function incomingOrders(G,k,tot){
+ var o={byK:null,byPace:null,s:null,v:null};if(!isNum(G)||!isNum(tot))return o;
+ o.byK=Math.max(0,Math.round(G*k)-tot);o.s=arrivedShare();
+ if(o.s==null||!(o.s>0)||tot<G){o.v=o.byK;return o}
+ o.byPace=Math.round((tot-G)*(1-o.s)/o.s);o.v=Math.round((1-o.s)*o.byK+o.s*o.byPace);return o;
+}
 function remInfo(p){
  /* pre: pred = cur + max(0, round(G*k) - total_orders); total_orders = OB orders received so far today (noon snapshot). Any input missing -> null ("-"), never fabricated. */
  var o={p:p,mode:pickMode(),cur:remCur(p),inc:null,pred:null,G:null,k:null,tot:null};
  if(o.mode==='post'){o.v=o.cur;return o}
  var gk=dayGk();o.G=gk.G;o.k=gk.k;o.tot=numberOrNull(dateField('noon.total_orders',null));
- if(isNum(o.G)&&isNum(o.tot))o.inc=Math.max(0,Math.round(o.G*o.k)-o.tot);
+ if(isNum(o.G)&&isNum(o.tot)){o.est=incomingOrders(o.G,o.k,o.tot);o.inc=o.est.v}
  if(isNum(o.cur)&&isNum(o.inc))o.pred=o.cur+o.inc;
  o.v=o.pred;return o;
 }
@@ -2401,7 +2415,7 @@ function remNote(p){
  if(r.mode==='post')return remModeT('post')+biText(' · 当前 WMS 剩余 ',' · current WMS ')+formatInt(r.cur);
  var why=!isNum(r.cur)?biText('当前剩余待拉数','current remaining not pulled'):!isNum(r.G)?biText('缺开班单量 G','opening G missing'):!isNum(r.tot)?biText('缺今日累计进单','orders-so-far missing'):'';
  if(why)return remModeT('pre')+' · '+why+' → -';
- return remModeT('pre')+biText('：当前 ',': now ')+formatInt(r.cur)+biText(' + 预计新进 ',' + incoming ')+formatInt(r.inc)+biText(' = 预测 ',' = ')+formatInt(r.pred)+biText('（新进 = G ','（incoming = G ')+formatInt(r.G)+'×'+r.k+biText(' − 已进 ',' − received ')+formatInt(r.tot)+'）';
+ return remModeT('pre')+biText('：当前 ',': now ')+formatInt(r.cur)+biText(' + 预计新进 ',' + incoming ')+formatInt(r.inc)+biText(' = 预测 ',' = ')+formatInt(r.pred)+'（'+incomingText(r)+'）';
 }
 /* ---- Split remaining Units (WMS right-side Units for existing pool + pre-12:00 expected new orders x 7d J/I) ---- */
 function ji7dHist(){
@@ -2429,7 +2443,7 @@ function remUnitsInfo(p){
  if(o.mode==='post'){o.incOrd=0;o.incUnits=0;o.v=o.cur+o.pre;return o}
  var gk=dayGk();o.G=gk.G;o.k=gk.k;o.tot=numberOrNull(dateField('noon.total_orders',null));
  o.ji=ji7dHist().avg;
- if(isNum(o.G)&&isNum(o.tot)){o.incOrd=Math.max(0,Math.round(o.G*o.k)-o.tot);o.incUnits=Math.round(o.incOrd*o.ji)}
+ if(isNum(o.G)&&isNum(o.tot)){o.est=incomingOrders(o.G,o.k,o.tot);o.incOrd=o.est.v;o.incUnits=Math.round(o.incOrd*o.ji)}
  if(isNum(o.cur)&&isNum(o.incUnits))o.pred=o.cur+o.pre+o.incUnits;/* pre-printed goods are mostly single-item: 1 order = 1 pc */
  o.v=o.pred;return o;
 }
@@ -2730,13 +2744,14 @@ function isDateFrozen(d){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(d||''))return false;
  var t=nyTimeParts().date,p1=t.split('-'),p2=d.split('-');
  var diff=Math.round((Date.UTC(+p1[0],+p1[1]-1,+p1[2])-Date.UTC(+p2[0],+p2[1]-1,+p2[2]))/86400000);
+ if(shift==='day'&&(diff>0||(diff===0&&nyTimeParts().min>=1200)))return true;/* a finished day shift is fixed; same rule as the pull script */
  return diff>2;
 }
 function renderRefreshButtons(){
  if(isDateFrozen(selDate)){
-  var ft=biText('历史日期已归档（只读），仅最近 3 天支持更新','Historical date archived (read-only); only the last 3 days can be updated');
+  var ft=biText('这个班次已结束，数据已固定','This shift is over; its data is fixed');
   var da=' disabled aria-disabled="true" style="opacity:.48;cursor:not-allowed" title="'+ft+'"';
-  var badge='<span class="rpt-pill" style="opacity:.85" title="'+ft+'">🔒 '+biText('历史日期已归档（只读）','Archived (Read-only)')+'</span>';
+  var badge='<span class="rpt-pill" style="opacity:.85" title="'+ft+'">🔒 '+biText('已结束，数据已固定','Shift over, data fixed')+'</span>';
   if(shift==='night')return '<div class="rpt-updg">'+badge+'<button class="rpt-upd wrk"'+da+'>🌙 '+biText('更新夜班','Update Night')+'</button></div>';
   if(view==='noon')return '<div class="rpt-updg">'+badge+'<button class="rpt-upd ppl"'+da+'>👥 '+biText('人数','Headcount')+'</button><button class="rpt-upd wrk"'+da+'>📦 '+biText('单/件数','Orders/Pcs')+'</button><button class="rpt-upd"'+da+'>🔄 '+biText('一起更新','Both')+'</button></div>';
   return '<div class="rpt-updg">'+badge+'<button class="rpt-upd ppl"'+da+'>👥 '+biText('更新人数','Headcount')+'</button><button class="rpt-upd wrk"'+da+'>📦 '+biText('更新单/件数','Orders/Pcs')+'</button></div>';
@@ -2752,7 +2767,7 @@ function renderRefreshButtons(){
 }
 function synSet(type,kind,msg,busy){syn.type=type;syn.kind=kind;syn.msg=msg;syn.busy=!!busy;renderAll()}
 function runSync(type){
- if(isDateFrozen(selDate)){toast(biText('历史日期已归档（只读），不再更新','Historical date archived (read-only)'),2400);return}
+ if(isDateFrozen(selDate)){toast(biText('这个班次已结束，数据已固定','Historical date archived (read-only)'),2400);return}
  if(!pullLockAcquire()){pullBusyNotice();return}/* v14: a pull is already in flight -> no second request */
  var lockId=pullLock.id;
  try{runSyncLocked(type,lockId)}
@@ -2776,7 +2791,7 @@ function pullSig(type,d,at,sd){
  return pullAsof(type,d,sd);
 }
 function runSyncLocked(type,lockId){
- if(isDateFrozen(selDate)){pullLockRelease(lockId);toast(biText('历史日期已归档（只读），不再更新','Historical date archived (read-only)'),2400);return}
+ if(isDateFrozen(selDate)){pullLockRelease(lockId);toast(biText('这个班次已结束，数据已固定','Historical date archived (read-only)'),2400);return}
  var cfg=syncCfg(),appsUrl=String(cfg.appsScriptUrl||'').trim(),hook=String(cfg.webhookUrl||'').trim();
  var useApps=isHttpUrl(appsUrl),useHook=!useApps&&isHttpUrl(hook);/* webhook is a fallback ONLY when no Apps Script URL */
  var slot=type==='day'?'live':(view==='open'?curSlot():curShift());/* 'live': a combined pull must never write the fixed 07:15 / 08:15 snapshots */
@@ -3462,7 +3477,7 @@ function renderRiskDept(p,c){
   +'<section class="rpt-blk ppl"><div class="rpt-bh"><span class="rpt-bt">'+biText('人数与调度','Headcount and transfers')+'</span></div>'
   +peopleCtl(p,c)+'</section>'
   +((p==='pick'&&x.parts)?'<section class="rpt-blk ppl"><div class="rpt-bh"><span class="rpt-bt">'+biText('本岗剩余工作量（12:00 后）','Remaining workload (after 12:00)')+'</span></div>'+pickModeUi(x)+'</section>'
-   :'<section class="rpt-blk ppl"><div class="rpt-bh"><span class="rpt-bt">'+biText('本岗剩余单量 · ','Remaining · ')+remModeT(x.mode)+'</span></div>'+(x.unitsMode?unitsBlock(x,p):item('noon.remain.'+p))+(p==='pack'?item('noon.prePrint')+item('noon.unbagBase'):'')+(x.unitsMode?'<div class="hint">'+biText('全部是 WMS 实际件数，没有乘单多比例'+(x.mode==='pre'?'（只有还没进的单按近 7 天件/单估算）':''),'Actual WMS pieces, no orders-to-pieces ratio'+(x.mode==='pre'?' (only orders not yet received are estimated)':''))+'</div>':remWork(x,p))+'</section>');
+   :'<section class="rpt-blk ppl"><div class="rpt-bh"><span class="rpt-bt">'+biText('本岗剩余单量 · ','Remaining · ')+remModeT(x.mode)+'</span></div>'+(x.unitsMode?unitsBlock(x,p):item('noon.remain.'+p))+(p==='pack'?item('noon.prePrint')+item('noon.unbagBase'):'')+(x.unitsMode?'<div class="hint">'+escapeHtml(biText('已进来的货全部是 WMS 实际件数，不乘系数','Received goods are actual WMS pieces, no ratio')+(isNum(x.ri.cur)&&x.ri.cur-(x.ui.pre||0)>0?biText('；现在平均每单 ','; now ')+format2(x.ui.cur/(x.ri.cur-(x.ui.pre||0)))+biText(' 件',' pcs/order'):'')+(x.mode==='pre'&&x.ui.est?biText('。预计还会进 ','. Incoming ')+formatInt(x.ui.incOrd)+biText(' 单 × ',' orders × ')+format3(x.ui.ji)+'：'+incomingText(x.ui):''))+'</div>':remWork(x,p))+'</section>');
  /* Low-frequency daily coefficients collapsed by default */
  h+='<details class="rpt-g" data-g="deptCoeff_'+p+'"'+(gopen['deptCoeff_'+p]?' open':'')+'><summary>⚙ '+biText('系数设置（每日低频）','Coefficients (daily)')+'</summary><div class="rpt-gb">'
   +(p==='pick'&&!x.parts?pickModeUi(x):'')
@@ -3482,6 +3497,8 @@ function unitsBlock(x,p){
   +(x.mode==='pre'?row(biText('+ 预计还会进','+ Expected new'),formatInt(u.incUnits)):'')
   +(u.pre||x.mode==='pre'?row(biText('本岗剩余','Remaining'),formatInt(x.pcs),true):'')+'</div>';
 }
+function incomingText(r){var e=r.est||{};if(e.byPace==null)return biText('开班 ','opening ')+formatInt(r.G)+' × '+r.k+biText(' − 已进 ',' − received ')+formatInt(r.tot);
+ return biText('按开班估 ','by opening ')+formatInt(e.byK)+biText(' 单，按今天进单速度估 ',' orders, by today\'s pace ')+formatInt(e.byPace)+biText(' 单；通常这时已进 ',' orders; usually ')+Math.round(e.s*100)+biText('%，越晚越看速度','% received by now, later = more weight on pace')}
 function remWork(x,p){
  /* t98: workload basis line under the remaining-orders input (read-only; T-133: each dept adjusts its own 单多比例 on its page) */
  var t;
