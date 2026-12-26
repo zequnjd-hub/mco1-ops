@@ -2507,7 +2507,7 @@ function ppoDeptNote(p){var lg=ppoLegacy();if(lg!=null&&!ppoDeptReset(p)&&!activ
  registerField('noon.ppo.'+p,{t:'num',l:[PN[p]+' 单多比例（件/单）',PN[p]+' pcs/order ratio'],min:0.5,max:3,step:0.01,dec:3,note:function(){return ppoDeptNote(p)},auto:function(){return ppoDeptAuto(p)}});
 });
 function ppoDeptEff(p){var v=effectiveValue('noon.ppo.'+p);return isNum(v)&&v>0?v:null}
-registerField('noon.prePrint',{t:'num',l:['爆品提前打单未打包（加到Packing）','Pre-printed, unpacked (adds to Packing)'],min:0,max:50000,step:10,note:function(){var u=dateField('noon.remain.unbag',null);return isNum(u)?biText('自动 = Not Containerized '+formatInt(u)+' − 正常等待量 '+formatInt(effectiveValue('noon.unbagBase'))+'，低于正常量按 0','Auto = Not Containerized '+formatInt(u)+' − normal queue '+formatInt(effectiveValue('noon.unbagBase'))+', min 0'):''},auto:prePrintAuto});
+registerField('noon.prePrint',{t:'num',l:['爆品提前打单未打包（加到Packing）','Pre-printed, unpacked (adds to Packing)'],min:0,max:50000,step:10,chips:[{t:'不加 0',e:'Do not add',v:0}],note:function(){var u=dateField('noon.remain.unbag',null);return isNum(u)?biText('自动 = Not Containerized '+formatInt(u)+' − 正常等待量 '+formatInt(effectiveValue('noon.unbagBase'))+'，低于正常量按 0','Auto = Not Containerized '+formatInt(u)+' − normal queue '+formatInt(effectiveValue('noon.unbagBase'))+', min 0'):''},auto:prePrintAuto});
 /* Kevin 2026-12-26: labels printed ahead leave Not Pack and wait in Not Containerized, but still need packing. Above the normal queue (400; set 0 when none is waiting on the floor) they are pre-printed, unpacked. Only for snapshots with live units, so older reports do not change. */
 registerField('noon.unbagBase',{t:'num',l:['Not Containerized 正常等待量','Normal Not Containerized queue'],min:0,max:5000,step:50,chips:[{t:'现场没货 0',e:'None on floor 0',v:0},{t:'300',v:300},{t:'400',v:400}],auto:function(){return 400}});
 function prePrintAuto(){
@@ -2919,7 +2919,7 @@ function computeRiskMetrics(){
    if(!anyQ||rem==null){rem=null;need=null;pureNeed=null}else{if(need!=null)need+=gapH;uph=(need!=null&&need>0)?rem/need:uph}/* uph here = effective orders/h, informational only */
    T=(rem==null||n==null)?null:(rem<=0?0:((n>0&&need!=null)?need/n:null));
   }else{
-   var adjRem=isAdj('noon.remain.'+p);uInfo=usePcs?remUnitsInfo(p):null;unitsMode=!!(usePcs&&!adjRem&&uInfo&&uInfo.hasUnits);
+   var adjRem=isAdj('noon.remain.'+p);uInfo=usePcs?remUnitsInfo(p):null;unitsMode=!!(usePcs&&uInfo&&uInfo.hasUnits);/* live WMS units: never orders x ratio */
    var w=rem;
    if(usePcs){
     if(unitsMode){
@@ -2972,6 +2972,10 @@ function remLine(x,p){
  /* results only: orders (pieces); the per-wave rates stay on the dept page */
  var ri=x.ri,ui=x.ui,s=remModeT(x.mode)+biText('：',': ')+formatInt(x.rem)+biText(' 单',' orders');
  if(x.parts)return s;
+ if(x.unitsMode&&ui&&isNum(x.pcs)){/* pieces only, from the WMS Units chart */
+  var bits=[biText('WMS 实件 ','WMS pieces ')+formatInt(ui.cur)];if(ui.pre)bits.push(biText('提前打单未打包 ','pre-printed ')+formatInt(ui.pre));if(x.mode==='pre')bits.push(biText('预计新增 ','incoming ')+formatInt(ui.incUnits));
+  return remModeT(x.mode)+biText('：',': ')+formatInt(x.pcs)+biText(' 件',' pcs')+(bits.length>1?biText('（',' (')+bits.join(' + ')+biText('）',')'):'');
+ }
  if(p!=='ship'){
   if(x.unitsMode&&!x.adj&&ui){
    if(x.mode==='pre'&&isNum(ui.pred))s+=biText('（'+formatInt(x.pcs)+' 件：存量实件 '+formatInt(ui.cur)+' + 预计新增 '+formatInt(ui.incUnits)+'）',' ('+formatInt(x.pcs)+' pcs: live units '+formatInt(ui.cur)+' + incoming '+formatInt(ui.incUnits)+')');
@@ -3044,6 +3048,7 @@ function briefRem(x,p){
  if(p==='ship')return en?r+' orders left':'剩余 '+r+' 单';
  var pc=(!x.parts&&isNum(x.pcs))?formatInt(x.pcs):null;
  if(en)return r+' orders left'+(x.parts?'':(pc!=null?' ('+pc+' pcs)':' (- pcs)'));
+ if(x.unitsMode&&pc!=null)return '剩余 '+pc+' 件';
  return '剩余 '+r+' 单'+(x.parts?'':('（'+(pc!=null?pc:'-')+' 件）'));
 }
 /* Shipping risk in 省略版: Shipping ETA >= 30 min later than Packing ETA => 有风险; missing either ETA => '-' (never guessed) */
@@ -3416,7 +3421,7 @@ function deptSumCards(c){
   return '<button type="button" class="rpt-pos '+lv+' '+cls+'" data-act="nsub" data-s="'+p+'"><h4><span>'+PN[p]+'</span><span>'+(x.S==null?(x.pend?biText('待拉数','Pending'):'-'):(x.S>=0?'● ':'▲ ')+(x.S>=0?biText('盈余','surplus'):biText('亏损','deficit')))+'</span></h4>'
   +'<div class="v">'+signed(x.S)+'</div>'/* T-104: 风险评估汇总 三岗卡片大字 = 总盈亏工时 (person-hours S), 预计完成 stays in subtitle */
   +'<div class="s">'+escapeHtml(hcText(x.hc))+' = <b>'+formatInt(x.n)+biText(' 人',' ppl')+'</b>'+'</div>'
-  +'<div class="s">'+(x.mode==='pre'?biText('预测剩余 ','Pred. left '):biText('实时剩余 ','Live left '))+formatInt(x.rem)+biText(' 单',' orders')+(p==='ship'?'':(x.parts?'':' ≈ '+formatInt(x.pcs)+biText(' 件',' pcs')))+biText(' · 预计完成 ',' · ETA ')+(x.fin!=null?minutesToHm(x.fin):'-')+'</div>'
+  +'<div class="s">'+(x.mode==='pre'?biText('预测剩余 ','Pred. left '):biText('实时剩余 ','Live left '))+(x.unitsMode?formatInt(x.pcs)+biText(' 件',' pcs'):formatInt(x.rem)+biText(' 单',' orders')+(p==='ship'?'':(x.parts?'':' ≈ '+formatInt(x.pcs)+biText(' 件',' pcs'))))+biText(' · 预计完成 ',' · ETA ')+(x.fin!=null?minutesToHm(x.fin):'-')+'</div>'
   +'<div class="go">'+biText('编辑本岗 →','Edit →')+'</div></button>';
  }).join('')+'</div>';
 }
@@ -3424,8 +3429,8 @@ function renderRiskSummary(c){
  return '<section class="rpt-card">'+cardHead('noon',biText('风险评估汇总（'+effectiveValue('noon.now')+'）','Risk summary ('+effectiveValue('noon.now')+')'),rbadge(c.risk))
   +'<div class="rpt-kps">'+kpiCard(biText('三岗位合计','Total'),c.na?'-':signed(c.sum),peopleKeys().concat(['noon.remain.pick','noon.remain.pack','noon.remain.ship','noon.pickMode','noon.ppo.pick','noon.ppo.pack'],pkKeys()),biText('阈值 ','thr ')+effectiveValue('cfg.lowMin')+' / '+effectiveValue('cfg.midMin'))
   +kpiCard(biText('现场总人数','On site'),formatInt(c.M)+(isNum(c.M)?biText(' 人',''):''),peopleKeys(),'OB '+formatInt(c.OB)+' + IB '+formatInt(c.IB)+' + INV '+formatInt(c.INV))+kpiCard(biText('距15:00','To 15:00'),trim2(c.H)+'h',['noon.now'])+kpiCard(biText('预计可完成','Est. capacity'),formatInt(c.K),['noon.eff'].concat(peopleKeys(),['noon.now']),biText('单','orders'))+'</div>'
-  +'<div class="hint" style="margin:6px 0 2px">'+remModeT(c.mode)+' · '+biText('Picking / Packing 按件效（剩余单量 × 件/单比），Shipping 按包裹（1 包裹 = 1 单）','Picking / Packing in pieces (orders × pcs/order), Shipping in parcels (1 parcel = 1 order)')+'</div>'
-  +'<div class="hint rpt-pprsum" style="margin:0 0 4px">'+biText('单多比例（件/单）：Picking ','Pcs/order ratio: Picking ')+'<b>'+format3(c.pos.pick.ppo)+'</b>'+biText(' · Packing ',' · Packing ')+'<b>'+format3(c.pos.pack.ppo)+'</b>'+biText('（在各分岗页调整）',' (adjust on each dept page)')+'</div>'+deptSumCards(c)+preBlock('noon')+cardFoot('noon')+'</section>'
+  +'<div class="hint" style="margin:6px 0 2px">'+remModeT(c.mode)+' · '+(c.pos.pack.unitsMode?biText('Packing 按 WMS 实际件数，Shipping 按包裹（1 包裹 = 1 单）','Packing in actual WMS pieces, Shipping in parcels (1 parcel = 1 order)'):biText('Picking / Packing 按件效（剩余单量 × 件/单比），Shipping 按包裹（1 包裹 = 1 单）','Picking / Packing in pieces (orders × pcs/order), Shipping in parcels (1 parcel = 1 order)'))+'</div>'
+  +((c.pos.pack.unitsMode&&(c.pos.pick.unitsMode||(c.pos.pick.parts&&c.pos.pick.parts[0].live)))?'':('<div class="hint rpt-pprsum" style="margin:0 0 4px">'+biText('单多比例（件/单）：Picking ','Pcs/order ratio: Picking ')+'<b>'+format3(c.pos.pick.ppo)+'</b>'+biText(' · Packing ',' · Packing ')+'<b>'+format3(c.pos.pack.ppo)+'</b>'+biText('（在各分岗页调整）',' (adjust on each dept page)')+'</div>'))+deptSumCards(c)+preBlock('noon')+cardFoot('noon')+'</section>'
   +'<section class="rpt-card" id="xferCard"><div class="rpt-ch"><h3>'+biText('人数与调度','Headcount and transfers')+'</h3></div>'+transferPanel(c)+'</section>'+deptHoursCard();
 }
 function renderRiskDept(p,c){
@@ -3445,22 +3450,32 @@ function renderRiskDept(p,c){
   +'<section class="rpt-blk ppl"><div class="rpt-bh"><span class="rpt-bt">'+biText('人数与调度','Headcount and transfers')+'</span></div>'
   +peopleCtl(p,c)+'</section>'
   +((p==='pick'&&x.parts)?'<section class="rpt-blk ppl"><div class="rpt-bh"><span class="rpt-bt">'+biText('本岗剩余工作量（12:00 后）','Remaining workload (after 12:00)')+'</span></div>'+pickModeUi(x)+'</section>'
-   :'<section class="rpt-blk ppl"><div class="rpt-bh"><span class="rpt-bt">'+biText('本岗剩余单量 · ','Remaining · ')+remModeT(x.mode)+'</span></div>'+item('noon.remain.'+p)+(p==='pack'?item('noon.prePrint')+item('noon.unbagBase'):'')+remWork(x,p)+'</section>');
+   :'<section class="rpt-blk ppl"><div class="rpt-bh"><span class="rpt-bt">'+biText('本岗剩余单量 · ','Remaining · ')+remModeT(x.mode)+'</span></div>'+(x.unitsMode?unitsBlock(x,p):item('noon.remain.'+p))+(p==='pack'?item('noon.prePrint')+item('noon.unbagBase'):'')+(x.unitsMode?'<div class="hint">'+biText('全部是 WMS 实际件数，没有乘单多比例'+(x.mode==='pre'?'（只有还没进的单按近 7 天件/单估算）':''),'Actual WMS pieces, no orders-to-pieces ratio'+(x.mode==='pre'?' (only orders not yet received are estimated)':''))+'</div>':remWork(x,p))+'</section>');
  /* Low-frequency daily coefficients collapsed by default */
  h+='<details class="rpt-g" data-g="deptCoeff_'+p+'"'+(gopen['deptCoeff_'+p]?' open':'')+'><summary>⚙ '+biText('系数设置（每日低频）','Coefficients (daily)')+'</summary><div class="rpt-gb">'
   +(p==='pick'&&!x.parts?pickModeUi(x):'')
   +((p==='pick'&&x.parts)?'':'<div style="margin-bottom:8px">'+item('noon.uph.'+p)+'</div>')
-  +(p==='ship'?'':'<div style="margin-bottom:8px">'+item('noon.ppo.'+p)+'</div>')
+  +(p==='ship'||x.unitsMode||(x.parts&&x.parts[0].live)?'':'<div style="margin-bottom:8px">'+item('noon.ppo.'+p)+'</div>')
   +'<div>'+item('noon.target.'+p)+'</div>'
   +'</div></details></section>';
  return h;
+}
+/* pieces straight from the right-hand WMS chart */
+function unitsBlock(x,p){
+ var R=dateField('noon.remain',{}),f=[['Not Waving','unwave_units'],['Not Finish Picking','unpick_units']].concat(p==='pack'?[['Not Finish Rebin','unseed_units'],['Not Pack','uncheck_units']]:[]),u=x.ui,
+  row=function(a,v,b){return '<div style="display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--bd)'+(b?';font-weight:800;font-size:20px':'')+'"><span>'+a+'</span><span>'+v+biText(' 件',' pcs')+'</span></div>'};
+ return '<div class="rpt-it un-b">'+f.filter(function(a){return R[a[1]]>0}).map(function(a){return row(a[0],formatInt(R[a[1]]))}).join('')
+  +row(biText('WMS 右侧图合计','WMS Units chart total'),formatInt(u.cur),!u.pre&&x.mode==='post')
+  +(u.pre?row(biText('+ 提前打单未打包','+ Pre-printed, unpacked'),formatInt(u.pre)):'')
+  +(x.mode==='pre'?row(biText('+ 预计还会进','+ Expected new'),formatInt(u.incUnits)):'')
+  +(u.pre||x.mode==='pre'?row(biText('本岗剩余','Remaining'),formatInt(x.pcs),true):'')+'</div>';
 }
 function remWork(x,p){
  /* t98: workload basis line under the remaining-orders input (read-only; T-133: each dept adjusts its own 单多比例 on its page) */
  var t;
  if(p==='ship'){
   t=biText('工作量 = '+formatInt(x.rem)+' 单 = '+formatInt(x.rem)+' 包裹（1 包裹 = 1 单）÷ '+formatInt(x.uph)+' 包裹/h','Workload = '+formatInt(x.rem)+' orders = parcels ÷ '+formatInt(x.uph)+' parcels/h');
- }else if(x.unitsMode&&!x.adj&&x.ui){
+ }else if(x.unitsMode&&x.ui){
   var ui=x.ui,pp=p==='pack'?numberOrZero(effectiveValue('noon.prePrint')):0;
   var ppNote=pp>0?biText(' · 已含提前打单未打包 '+formatInt(pp)+' 件（1 单按 1 件）',' · includes '+formatInt(pp)+' pre-printed, unpacked (1 order = 1 pc)'):'';
   if(x.mode==='pre'){
