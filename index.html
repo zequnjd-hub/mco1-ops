@@ -2379,9 +2379,10 @@ function ji7dHist(){
  Object.keys(bd).forEach(function(d){var r=bd[d]&&bd[d].day_report;if(r&&typeof r==='object'&&belongs('day_report',r,d,true))add(d,r.I,r.J)});
  var tr=raw.day_report;if(tr&&typeof tr==='object'){var td=tr.date||(tr.asof?cachedTimestampDate(tr.asof):'');if(td)add(td,tr.I,tr.J)}
  var ds=Object.keys(m).sort().reverse().slice(0,7).sort(),t=0;ds.forEach(function(d){t+=m[d]});
- if(ds.length)return {dates:ds,avg:Math.round(t/ds.length*1000)/1000,src:'hist'};
+ /* the cloud keeps only 3 days of byDate, so a short local history is not a 7-day mean: prefer the backend's archive-based noon.ji_7d */
  var sv=numberOrNull(dateField('noon.ji_7d',null));
- if(isNum(sv)&&sv>0)return {dates:[],avg:sv,src:'snap'};
+ if(ds.length<7&&isNum(sv)&&sv>0)return {dates:[],avg:sv,src:'snap'};
+ if(ds.length)return {dates:ds,avg:Math.round(t/ds.length*1000)/1000,src:'hist'};
  return {dates:[],avg:1.25,src:'fallback'};
 }
 function remUnitsCur(p){
@@ -2862,8 +2863,9 @@ function computeRiskMetrics(){
   if(p==='pick'&&mode==='post'){
    var anyQ=false;
    parts=PK.map(function(a){var q0=effectiveValue('noon.pk.q.'+a[0]),u0=effectiveValue('noon.pk.u.'+a[0]),u=isNum(u0)?u0:null;if(isNum(q0))anyQ=true;var q=isNum(q0)?q0:null,pc=a[0]==='unwave';
-    var w=q==null?null:(pc?(q<=0?0:multiplyOrNull(q,ppo)):q);/* workload: pieces for unwaved, orders for waved */
-    return {id:a[0],q:q,u:u,pcs:pc?w:null,miss:pc&&q!=null&&q>0&&ppo==null,h:q==null?null:(q<=0?0:(w!=null&&u!=null&&u>0?w/u:null))}});
+    var ru=pc&&!isAdj('noon.pk.q.unwave')?numberOrNull(dateField('noon.remain.unwave_units',null)):null,/* WMS live units; a manual order count falls back to orders x pcs/order */
+     w=q==null?null:(pc?(q<=0?0:(ru!=null?ru:multiplyOrNull(q,ppo))):q);/* workload: pieces for unwaved, orders for waved */
+    return {id:a[0],q:q,u:u,pcs:pc?w:null,live:ru!=null,miss:pc&&q!=null&&q>0&&ru==null&&ppo==null,h:q==null?null:(q<=0?0:(w!=null&&u!=null&&u>0?w/u:null))}});
    rem=0;need=0;parts.forEach(function(r){if(r.q==null)rem=null;else if(rem!=null)rem+=r.q;if(need!=null){if(r.h==null)need=null;else need+=r.h}});
    if(parts.some(function(r){return r.q==null||r.miss||(r.q>0&&r.u==null)})){ppPost=true}
    /* T-63: add task interval = remaining picking lists x gap min / 60 person-hours on top of pure picking hours */
@@ -3386,7 +3388,7 @@ function pickModeUi(x){
  var h='<section class="rpt-blk pkm"><div class="rpt-bh"><span class="rpt-bt">'+biText('计算模式（12:00 前 / 后）','Mode (before / after 12:00)')+'</span>'+(isAdj('noon.pickMode')?'<button class="rpt-btn" data-act="reset" data-k="noon.pickMode">↺ '+biText('还原','Reset')+'</button>':'')+'</div>'
   +pickModeNote()+'<div class="rpt-pmode"><button class="'+(m==='pre'?'on':'')+'" data-act="pmode" data-v="pre">'+biText('12:00 前<small>预测剩余 · 180 件/h</small>','Before 12:00<small>predicted · 180 pcs/h</small>')+'</button><button class="'+(m==='post'?'on':'')+'" data-act="pmode" data-v="post">'+biText('12:00 后<small>实时剩余 · 按汇波类型分算</small>','After 12:00<small>live · by wave type</small>')+'</button></div>';
  if(!post)return h+'</section>';
- h+='<div class="hint">'+biText('待汇波按件÷180 + 已汇波按类实测单效：所需人时 = 未汇波单 × 件/单比 '+format3(x.ppo)+' ÷ 180 件/h + Single/Top/Mix 单 ÷ 单效（单/h）','Unwaved in pieces ÷ 180 + waved by measured orders/h: needed = unwaved × '+format3(x.ppo)+' ÷ 180 pcs/h + Single/Top/Mix ÷ orders/h')+'</div>';
+ h+='<div class="hint">'+biText('待汇波按件÷180 + 已汇波按类实测单效：所需人时 = '+(x.parts[0].live?'未汇波 WMS 实件 '+formatInt(x.parts[0].pcs):'未汇波单 × 件/单比 '+format3(x.ppo))+' ÷ 180 件/h + Single/Top/Mix 单 ÷ 单效（单/h）','Unwaved in pieces ÷ 180 + waved by measured orders/h: needed = '+(x.parts[0].live?'unwaved WMS live units '+formatInt(x.parts[0].pcs):'unwaved × '+format3(x.ppo))+' ÷ 180 pcs/h + Single/Top/Mix ÷ orders/h')+'</div>';
  x.parts.forEach(function(r,i){
   var a=PK[i];
   h+='<div class="rpt-pkrow'+(a[0]==='mix'?' mix':'')+'"><div class="rpt-pkh"><b>'+escapeHtml(biText(a[1],a[2]))+'</b><span>'+(a[0]==='unwave'?formatInt(r.pcs)+biText(' 件 → ',' pcs → '):'')+'= '+(r.h==null?'-':format2(r.h))+biText(' 人时',' ph')+'</span></div><div class="rpt-pkg">'+item('noon.pk.q.'+a[0])+item('noon.pk.u.'+a[0])+'</div></div>';
