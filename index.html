@@ -2352,7 +2352,10 @@ function dayGk(){
  for(i=0;i<DSLOTS.length;i++){v=effectiveValue('open.'+DSLOTS[i]+'.G');if(isNum(v)&&v>0){G=v;break}}
  if(G==null){v=dateField('day_report.G',null);if(isNum(v)&&v>0)G=v}
  if(G==null&&data&&data.date===selDate&&data.open&&data.open.cache){v=data.open.cache.dashboard_init_G;if(isNum(v)&&v>0)G=v}
- for(i=0;i<DSLOTS.length;i++){v=effectiveValue('open.'+DSLOTS[i]+'.k');if(isNum(v)&&v>0){k=v;break}}
+ /* k: a manual slot adjustment wins, then the backend's 7-day mean I/G, then the slot's stored value, then 1.43 */
+ for(i=0;i<DSLOTS.length;i++){v=activeOverride('open.'+DSLOTS[i]+'.k');if(v&&isNum(v.v)&&v.v>0){k=v.v;break}}
+ if(k==null){v=dateField('noon.k_7d',null);if(isNum(v)&&v>0)k=v}
+ if(k==null)for(i=0;i<DSLOTS.length;i++){v=effectiveValue('open.'+DSLOTS[i]+'.k');if(isNum(v)&&v>0){k=v;break}}
  return {G:G,k:k==null?1.43:k};
 }
 function remInfo(p){
