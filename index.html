@@ -2816,6 +2816,7 @@ function runSyncLocked(type,lockId){
    function once(){
     fetchJson(getUrl+Date.now(),{method:'GET',cache:'no-store'},15000).then(function(j){
      if(!j||j.ok===false||!j.data||typeof j.data!=='object')return next();
+     if(j.lastPull&&j.lastPull.error&&j.lastPull.at>t0&&!j.running)return res({err:String(j.lastPull.error)});/* the runner says why it failed: no need to wait for the timeout */
      if(!pullChanged(type,j.data,j.dataAt,sd,base))return next();
      var sig=pullSig(type,j.data,j.dataAt,sd);
      Store.onRemote(j);snapEnsure();
@@ -2836,7 +2837,8 @@ function runSyncLocked(type,lockId){
  }).then(function(r){
   clearInterval(tick);if(!r)return;
   var s=Math.round((Date.now()-t0)/1000),hm=function(x){return typeof x==='string'&&x?timestampToHm(x):'-'};
-  if(r.got)synSet(type,'ok','✔ '+lbl+biText('已更新 · 数据时间 '+hm(r.got)+' · 用时 '+s+' 秒',' updated · data as of '+hm(r.got)+' · took '+s+' s'),false);
+  if(r.got&&r.got.err)synSet(type,'err',lbl+biText('更新失败：'+(/WMS_LOGIN/.test(r.got.err)?'WMS 掉登录了':/OBP_LOGIN/.test(r.got.err)?'OBP 掉登录了':/NO_BROWSER/.test(r.got.err)?'取数浏览器没开':r.got.err.slice(0,80))+'，仍是 '+hm(r.old)+' 的数据',' failed: '+r.got.err.slice(0,80)+'; still showing '+hm(r.old)),false);
+  else if(r.got)synSet(type,'ok','✔ '+lbl+biText('已更新 · 数据时间 '+hm(r.got)+' · 用时 '+s+' 秒',' updated · data as of '+hm(r.got)+' · took '+s+' s'),false);
   else synSet(type,'err',lbl+biText('还没有更新成功（已等 '+s+' 秒），当前仍是 '+hm(r.old)+' 的数据；后台若稍后完成会自动显示',' not updated yet ('+s+' s); still showing data as of '+hm(r.old)+'. It will appear if the backend finishes later'),false);
  }).catch(function(){clearInterval(tick);synSet(type,'err',biText('更新失败，已保留当前数据','Update failed; current data kept'),false)})
  .then(function(){pullLockRelease(lockId);try{renderAll()}catch(e){}},function(){pullLockRelease(lockId)});/* v14: always release (success / error / timeout) */
