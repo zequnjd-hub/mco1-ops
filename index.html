@@ -2747,9 +2747,11 @@ function runSyncLocked(type,lockId){
  }).catch(function(){clearInterval(tick);synSet(type,'err',biText('更新失败，已保留当前数据','Update failed; current data kept'),false)})
  .then(function(){pullLockRelease(lockId);try{renderAll()}catch(e){}},function(){pullLockRelease(lockId)});/* v14: always release (success / error / timeout) */
 }
+/* Kevin 2026-12-26: day attendance follows OBP homepage 已到岗/应到, so 应到-实到 also counts 待到岗. 缺勤 = sum of OBP absent-by-agency (red rows); fall back to 应到-实到 only if no agency data. */
+function dayAbsentCount(S,du,pr){var P='open.'+S+'.',sum=0,known=false;ensureAgencyFields().forEach(function(c){var v=FD[P+'abs.'+c]?effectiveValue(P+'abs.'+c):null;if(isNum(v)){known=true;sum+=Math.max(0,+v)}});if(known)return sum;return isNum(du)&&isNum(pr)?Math.max(0,du-pr):null}
 function slotNums(S){
  if(S===NSLOT){var c=openNightCalc();return {due:c.due,present:c.present,abs:c.abs}}
- var du=effectiveValue('open.'+S+'.due'),pr=effectiveValue('open.'+S+'.present');return {due:du,present:pr,abs:isNum(du)&&isNum(pr)?du-pr:null};
+ var du=effectiveValue('open.'+S+'.due'),pr=effectiveValue('open.'+S+'.present');return {due:du,present:pr,abs:dayAbsentCount(S,du,pr)};
 }
 function openCalc(S){
  S=S||daySlot();var P='open.'+S+'.';
@@ -2770,7 +2772,7 @@ function openLiveRolesText(S){
 }
 function openDayText(){
  var slot=curSlot()===NSLOT?daySlot():curSlot(),c=openCalc(slot),P='open.'+slot+'.',sl=dateField('open.slots.'+slot,null)||{};
- var absCnt=isNum(c.due)&&isNum(c.present)?Math.max(0,c.due-c.present):null;
+ var absCnt=dayAbsentCount(slot,c.due,c.present);
  var attLine=biText('应到：'+formatInt(c.due)+'人 ｜ 实到：'+formatInt(c.present)+'人 ｜ 缺勤：'+formatInt(absCnt)+'人','Expected: '+formatInt(c.due)+' | Present: '+formatInt(c.present)+' | Absent: '+formatInt(absCnt));
  if(slot==='live'){
   var hm=sl.asof?timestampToHm(sl.asof):nyTimeParts().hm;
@@ -3223,7 +3225,7 @@ function renderOpening(){
   h+='<section class="rpt-card">'+cardHead('open',biText('开班（21:10）','Open (21:10)'),'')
    +'<div class="rpt-kps">'+kpiCard(biText('21:10 实到 / 应到','21:10 present / due'),formatInt(c.present)+' / '+formatInt(c.due),['openN.present','openN.due'])+kpiCard(biText('近7天夜班件效','7d night pcs/h'),format1(c.avg),['openN.avg'])+kpiCard(biText('预计夜班完成','Forecast pcs'),formatInt(c.z),['openN.present','openN.avg'],biText('件','pcs'))+kpiCard(biText('缺勤合计','Absent total'),formatInt(c.abs),['openN.abs.Lyneer','openN.abs.WFE','openN.abs.GS','openN.abs.Central','openN.abs.EMEC'])+'</div>'+nightDetail()+preBlock('open')+cardFoot('open')+'</section>';
  }else{
-  var o=openCalc(),S=o.slot,P='open.'+S+'.',absCnt=isNum(o.due)&&isNum(o.present)?Math.max(0,o.due-o.present):null,absAg=absText(P+'abs',' · ');
+  var o=openCalc(),S=o.slot,P='open.'+S+'.',absCnt=dayAbsentCount(S,o.due,o.present),absAg=absText(P+'abs',' · ');
   var isLive=S==='live';
   h+='<section class="rpt-card">'+cardHead('open',biText('开班 · '+slotLabel(S),'Open · '+slotLabel(S)),(isSampleSlot(S)?sampleTag():''))
    +'<div class="rpt-kps">'
