@@ -361,6 +361,9 @@ details.rpt-pv>summary{cursor:pointer;font-weight:700;font-size:13px;color:var(-
 .rpt-seg2 button.on{background:var(--prl);border-color:var(--pr);color:var(--prd)}
 .rpt-tg{min-height:44px;border-radius:999px;border:1px solid var(--bd);background:#fff;padding:0 16px;font-weight:700;cursor:pointer}
 .rpt-tg.on{background:var(--grl);border-color:#9fd8b3;color:var(--gr)}
+.xf-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}.xf-row>span{flex:0 0 76px;font-size:12px;font-weight:700;color:var(--mu)}.xf-row .rpt-chip{min-height:44px}
+.xf-list{margin-top:8px;border-top:1px solid var(--bd)}.xf-r{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--bd)}.xf-r.done{opacity:.68}.xf-t small{display:block;color:var(--mu);font-size:12px}.xf-n{color:var(--pr)}.xf-c{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.xf-in{min-height:40px;border:1px solid var(--bd);border-radius:8px;padding:0 6px;font:inherit;font-size:14px;width:auto}
+.xf-hc{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.xf-hc>div{border:1px solid var(--bd);border-radius:10px;padding:8px 10px}.xf-hc span,.xf-hc small{display:block;font-size:12px;color:var(--mu)}.xf-hc b{font-size:22px}@media(max-width:600px){.xf-hc{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .rpt-swap{border:1px dashed var(--pr);border-radius:10px;padding:10px;margin-top:10px;background:var(--prl)}
 .rpt-swap .rw{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0}
 .rpt-swap .rw b{min-width:44px;font-size:12px;color:var(--mu)}
@@ -2330,12 +2333,36 @@ function ovFor(k,sd){
 function activeOverride(k){var f=ovFor(k,selDate);return f&&!f.del&&ovOk(k,f)?f:null}
 function effectiveValue(k){var f=activeOverride(k);return f?f.v:FD[k].auto()}
 function autoOf(k){return FD[k].auto()}
-var PCHIPS={ob:[{t:'−2',d:-2},{t:'+2',d:2},{t:'+5',d:5}],ib:[{t:'+1',d:1},{t:'+2',d:2},{t:'+5',d:5}],inv:[{t:'+1',d:1},{t:'+2',d:2},{t:'+5',d:5}]};
+/* Kevin 2026-12-26: headcount is read from OBP only (no manual +/-). Moves between depts are transfer records everybody sees; real dept hours = OBP hours + in - out. */
+var HD=['pick','pack','ship','ws'],XN={pick:['Picking','Picking'],pack:['Packing','Packing'],ship:['Shipping','Shipping'],ws:['Water Spider','Water Spider'],ib:['Inbound','Inbound'],inv:['Inventory','Inventory']},XALL=['pick','pack','ship','ws','ib','inv'],XF_RE=/^@(\d{4}-\d{2}-\d{2})\|(xfer\..+)$/;
+function xn(p){return biText(XN[p][0],XN[p][1])}
+function obpCount(p){return numberOrNull(dateField('noon.people.'+p,null))}
+function xferList(){
+ var a=[];Object.keys(shared.fields).forEach(function(k){var m=XF_RE.exec(k),f=shared.fields[k];if(!m||m[1]!==selDate||!f||f.del||!f.v||!XN[f.v.from]||!XN[f.v.to]||!(f.v.n>0))return;var v=clone(f.v);v.k=m[2];v.by=v.by||f.by;a.push(v)});
+ return a.sort(function(x,y){return (hmToMinutes(x.t)||0)-(hmToMinutes(y.t)||0)||(x.c||0)-(y.c||0)});
+}
+/* people now: OBP + open transfers */
+function headcount(p){
+ var o={obp:obpCount(p),in_:0,out:0,ib:0,inv:0,ob:null,n:null,neg:false};
+ xferList().forEach(function(x){if(x.e)return;if(x.to===p){if(x.from==='ib')o.ib+=x.n;else if(x.from==='inv')o.inv+=x.n;else o.in_+=x.n}if(x.from===p)o.out+=x.n});
+ if(isNum(o.obp)){var t=o.obp+o.in_+o.ib+o.inv-o.out;o.neg=t<0;o.n=Math.max(0,t);o.ob=o.n-o.ib-o.inv}
+ return o;
+}
+/* transfer hours up to the OBP hours' own time (or the normal finish), so both sides of the sum end at the same moment */
+function xferUntil(){var a=dateField('day_report.people_asof',null)||dateField('noon.people_asof',null),m=a?hmToMinutes(timestampToHm(a)):null;if(m==null)m=selDate===nyTimeParts().date?nyTimeParts().min:null;var off=hmToMinutes(effectiveValue('day.offAt'));return m==null?off:off==null?m:Math.min(m,off)}
+function xferHours(x){var t=hmToMinutes(x.t),u=xferUntil(),e=x.e?hmToMinutes(x.e):u;if(t==null||e==null)return 0;var a=dateField('day_report.people_asof',null),m=a?hmToMinutes(timestampToHm(a)):null;if(x.e&&m!=null)e=Math.min(e,m);return Math.max(0,(e-t)/60)*x.n}
+function deptHours(){
+ var tc=dateField('day_report.timecard',null),has=Array.isArray(tc)&&tc.length>0,out=dateField('noon.day_out',null)||{},o={has:has,list:xferList(),rows:{}};
+ HD.forEach(function(p){o.rows[p]={obp:has?tc.reduce(function(t,x){return t+(x.d===p&&isNum(x.h)?x.h:0)},0):null,in_:0,out:0,real:null,q:null,eff:null}});
+ o.toIb=0;o.other=has?tc.reduce(function(t,x){return t+(o.rows[x.d]||!isNum(x.h)?0:x.h)},0):0;
+ o.list.forEach(function(x){var h=xferHours(x);if(o.rows[x.to])o.rows[x.to].in_+=h;if(o.rows[x.from])o.rows[x.from].out+=h;if(x.to==='ib')o.toIb+=h});
+ o.rows.pick.q=numberOrNull(out.pick);o.rows.pack.q=numberOrNull(effectiveValue('day.P'));o.rows.ship.q=numberOrNull(out.ship);
+ HD.forEach(function(p){var x=o.rows[p];if(x.obp==null)return;x.real=Math.max(0,x.obp+x.in_-x.out);if(x.q!=null&&x.real>0)x.eff=x.q/x.real});
+ return o;
+}
+var DU={pick:['单','orders'],pack:['件','pcs'],ship:['单','orders'],ws:['','']};
+function xferLine(x){return x.t+(x.e?'–'+x.e:biText(' 起',' on'))+' '+xn(x.from)+' → '+xn(x.to)+' '+x.n+biText(' 人',' ppl')}
 POS.forEach(function(p,i){
- /* noon.people.* = OB headcount (OBP present). Same key as v1, so old saved OB adjustments keep working. */
- registerField('noon.people.'+p,{t:'num',l:[PN[p]+' OB 人数',PN[p]+' OB headcount'],min:0,maxAuto:50,step:1,chips:PCHIPS.ob,auto:function(){return numberOrNull(dateField('noon.people.'+p,null))}});
- registerField('noon.ib.'+p,{t:'num',l:[PN[p]+' IB 支援',PN[p]+' IB support'],min:0,max:200,step:1,chips:PCHIPS.ib,auto:function(){return numberOrNull(dateField('noon.support.ib.'+p,null))}});
- registerField('noon.inv.'+p,{t:'num',l:[PN[p]+' INV 支援',PN[p]+' INV support'],min:0,max:200,step:1,chips:PCHIPS.inv,auto:function(){return numberOrNull(dateField('noon.support.inv.'+p,null))}});
  registerField('noon.uph.'+p,{t:'num',l:[PN[p]+' UPH（'+UPHU[p][0]+'）',PN[p]+' UPH ('+UPHU[p][1]+')'],min:1,max:2000,step:[5,5,10][i],chips:p==='pick'?pickChips():null,auto:function(){return numberOrZero(dateField('noon.'+p+'_uph',[180,100,400][i]))}});
  registerField('noon.target.'+p,{t:'time',l:[PN[p]+' 目标结束',PN[p]+' target end'],step:15,chips:[{t:'14:00',v:'14:00'},{t:'15:00',v:'15:00'},{t:'15:30',v:'15:30'}],auto:function(){return dateField('noon.targets.'+p,['14:00','15:00','15:30'][i])}});
  registerField('noon.remain.'+p,{t:'num',l:[PN[p]+' 剩余单量（单）',PN[p]+' remaining orders'],min:0,max:200000,step:50,note:function(){return remNote(p)},auto:function(){return remInfo(p).v}});
@@ -2496,7 +2523,7 @@ registerField('cfg.midMin',{t:'num',l:['中风险下限：合计 ≥ 此值，�
 [['due','应到人数','Due',1,0,500],['present','实到人数','Present',1,0,500]].forEach(function(a){
  registerField('day.'+a[0],{t:'num',l:[a[1],a[2]],step:a[3],min:a[4],max:a[5],auto:function(){return dateField('day_report.att.'+a[0])}})});
 registerField('day.hours',{t:'num',l:['总工时','Total hours'],step:1,dec:2,min:0,max:5000,auto:function(){return dateField('day_report.hours')}});
-registerField('day.ibX',{t:'num',l:['扣除支援IB工时 X','Excluded IB-support hours X'],step:0.5,dec:2,min:0,max:500,chips:[{t:'0',v:0}],auto:function(){return 0}});
+registerField('day.ibX',{t:'num',l:['扣除支援IB工时 X','Excluded IB-support hours X'],step:0.5,dec:2,min:0,max:500,chips:[{t:'0',v:0}],auto:function(){return Math.round(deptHours().toIb*100)/100}});
 registerField('day.sla',{t:'time',l:['SLA 截止时间','SLA deadline'],step:15,chips:[{t:'16:00',v:'16:00'}],auto:function(){return '16:00'}});
 /* staffing plan: each person works up to day.regH and stops at day.offAt; day.s5n people stay after that for 5S */
 registerField('day.regH',{t:'num',l:['每人工时','Hours per person'],step:0.5,dec:1,min:1,max:12,auto:function(){return 7.5}});
@@ -2552,7 +2579,7 @@ function commit(changes,lab,opts){
   if(v!==undefined&&FD[k]&&!(k.slice(-2)==='#n')&&v===FD[k].auto())v=undefined;
   if(v===undefined){if(!activeOverride(k))return;shared.fields[sk]={del:1,by:by,at:now,d:selDate}}
   else{if(activeOverride(k)&&activeOverride(k).v===v)return;shared.fields[sk]={v:v,by:by,at:now,d:selDate}}
-  shared.fields[k]=clone(shared.fields[sk]);
+  if(k.indexOf('xfer.')!==0)shared.fields[k]=clone(shared.fields[sk]);
   ch.push({k:sk,from:old,to:clone(shared.fields[sk])});
  });
  if(!ch.length)return null;
@@ -2568,7 +2595,7 @@ function undoEntry(id){
  e.ch.forEach(function(c){var f=c.from,m=OVD_RE.exec(String(c.k||'')),lk=m?m[2]:c.k,d=m?m[1]:(f&&ovFieldDate(f))||nyTimeParts(e.at).date;
   /* T-122: undo restores within the date the entry belongs to; keep the original timestamp so the restored value stays on that date */
   var rec=(f&&!f.del)?{v:f.v,by:by,at:(+f.at||now),d:d}:{del:1,by:by,at:now,d:d};
-  shared.fields['@'+d+'|'+lk]=rec;shared.fields[lk]=clone(rec)});
+  shared.fields['@'+d+'|'+lk]=rec;if(lk.indexOf('xfer.')!==0)shared.fields[lk]=clone(rec)});
  e.undone=true;persist();renderAll();
 }
 function describe(e){
@@ -2639,7 +2666,13 @@ function dayText(){
  biText('开班单量：','Opening orders: ')+formatInt(c.G),biText('进单量：','Orders in: ')+formatInt(c.I),biText('进件量：','Pieces in: ')+formatInt(c.J),biText('出库已交接单量：','Orders handed over: ')+formatInt(c.L),biText('白班完成单量：','Day orders done: ')+formatInt(c.M),biText('白班完成件量：','Day pieces done: ')+formatInt(c.P),
  biText('SLA：','SLA: ')+pct2(c.sla),biText('结单比例：','Close ratio: ')+pct2(c.close),
  biText('总工时：','Total hours: ')+format2(c.netHours)+(isNum(c.ibX)&&c.ibX>0?biText('（未算入支援IB时间'+(+c.ibX.toFixed(2))+'小时）',' (excl. '+(+c.ibX.toFixed(2))+' h supporting IB)'):''),
- biText('单效：','Orders/h: ')+format2(c.ue),biText('件效：','Pieces/h: ')+format2(c.pe),biText('件/单比：','Pcs/order: ')+(isNum(c.ppo)?c.ppo.toFixed(3):'-')].join('\n');
+ biText('单效：','Orders/h: ')+format2(c.ue),biText('件效：','Pieces/h: ')+format2(c.pe),biText('件/单比：','Pcs/order: ')+(isNum(c.ppo)?c.ppo.toFixed(3):'-')].concat(deptHoursText()).join('\n');
+}
+function xferText(){var l=xferList();return l.length?[biText('【调度记录】','[Transfers]')].concat(l.map(function(x){return '- '+xferLine(x)+biText('，',', ')+format1(xferHours(x))+biText(' 工时',' h')})):[]}
+function deptHoursText(){
+ var d=deptHours(),L=[];
+ if(d.has){L.push('',biText('【各部门真实人效】','[Real efficiency by dept]'));HD.forEach(function(p){var x=d.rows[p];L.push(xn(p)+biText('：真实工时 ',': real hours ')+format1(x.real)+(x.in_||x.out?biText('（OBP ',' (OBP ')+format1(x.obp)+(x.in_?' + '+format1(x.in_):'')+(x.out?' − '+format1(x.out):'')+biText('）',')'):'')+(x.eff!=null?biText('，',', ')+formatInt(x.q)+' '+biText(DU[p][0],DU[p][1])+biText('，',', ')+format1(x.eff)+biText(' '+DU[p][0]+'/时',' '+DU[p][1]+'/h'):''))})}
+ var t=xferText();return t.length?L.concat([''],t):L;
 }
 function nightCalc(){var g=effectiveValue,o={};['due','present','N','pieces','hours'].forEach(function(k){o[k]=g('night.'+k)});o.range=g('night.range');o.uph=divideOrNull(o.pieces,o.hours);o.pph=divideOrNull(o.N,o.hours);return o}
 function nightText(){
@@ -2864,7 +2897,7 @@ function computeRiskMetrics(){
  if(now==null)now=720;
  POS.forEach(function(p){
   /* n = OB + IB + INV : EVERY risk / ETA / surplus-deficit number uses this total.  null OB or null remaining => pending ("待拉数") */
-  var ob=effectiveValue('noon.people.'+p),ib=numberOrZero(effectiveValue('noon.ib.'+p)),inv=numberOrZero(effectiveValue('noon.inv.'+p)),n=isNum(ob)?ob+ib+inv:null;
+  var hc=headcount(p),ob=hc.ob,ib=hc.ib,inv=hc.inv,n=hc.n;
   var ppo=p==='ship'?null:ppoDeptEff(p);/* T-133: each dept's own 单多比例 */
   var rem=effectiveValue('noon.remain.'+p),uph=effectiveValue('noon.uph.'+p),tgt=hmToMinutes(effectiveValue('noon.target.'+p)),parts=null,need=null,ppPost=false,pcs=null,usePcs=p!=='ship',uInfo=null,unitsMode=false;
   var T;
@@ -2902,10 +2935,11 @@ function computeRiskMetrics(){
   if(delta!=null)delta=Math.round(delta*100)/100;if(S!=null)S=Math.round(S*100)/100;
   if(pp)pend=true;else if(S==null)force=true;else sum+=S;
   if(isNum(ob)){anyOB=true;tOB+=ob}tIB+=ib;tINV+=inv;
-  pos[p]={ob:ob,ib:ib,inv:inv,n:n,rem:rem,uph:uph,tgt:tgt,T:T,fin:fin,delta:delta,S:S,parts:parts,need:need,pend:pp,pureNeed:(p==='pick'&&mode==='post')?pureNeed:null,gapH:(p==='pick'&&mode==='post')?gapH:null,pickLists:(p==='pick'&&mode==='post'&&isNum(plN))?plN:null,pickGapMin:(p==='pick'&&mode==='post'&&isNum(pgN))?pgN:null,pcs:pcs,ppo:ppo,mode:mode,ri:remInfo(p),ui:uInfo,unitsMode:unitsMode,adj:isAdj('noon.remain.'+p)};
+  pos[p]={hc:hc,ob:ob,ib:ib,inv:inv,n:n,rem:rem,uph:uph,tgt:tgt,T:T,fin:fin,delta:delta,S:S,parts:parts,need:need,pend:pp,pureNeed:(p==='pick'&&mode==='post')?pureNeed:null,gapH:(p==='pick'&&mode==='post')?gapH:null,pickLists:(p==='pick'&&mode==='post'&&isNum(plN))?plN:null,pickGapMin:(p==='pick'&&mode==='post'&&isNum(pgN))?pgN:null,pcs:pcs,ppo:ppo,mode:mode,ri:remInfo(p),ui:uInfo,unitsMode:unitsMode,adj:isAdj('noon.remain.'+p)};
  });
+ var ws=headcount('ws');if(isNum(ws.n)){tOB+=ws.ob;tIB+=ws.ib;tINV+=ws.inv}/* Water Spider: people and hours only, no output, so no risk of its own */
  var M=anyOB?tOB+tIB+tINV:null,H=Math.max(0,(900-now)/60),R=effectiveValue('noon.eff'),K=multiplyOrNull(multiplyOrNull(M,H),R);
- var r={mode:mode,ppo:ppoDeptEff('pick'),now:now,pos:pos,sum:Math.round(sum*100)/100,force:force,pend:pend,na:force||pend,M:M,OB:anyOB?tOB:null,IB:tIB,INV:tINV,SUP:tIB+tINV,H:H,R:R,K:K,B:effectiveValue('noon.remain.pack'),C:effectiveValue('noon.remain.ship')};
+ var r={ws:ws,mode:mode,ppo:ppoDeptEff('pick'),now:now,pos:pos,sum:Math.round(sum*100)/100,force:force,pend:pend,na:force||pend,M:M,OB:anyOB?tOB:null,IB:tIB,INV:tINV,SUP:tIB+tINV,H:H,R:R,K:K,B:effectiveValue('noon.remain.pack'),C:effectiveValue('noon.remain.ship')};
  r.risk=pend?'pend':riskOf(r.sum,force);return r;
 }
 /* T-101: 总览 亏损时间 = 总亏损时长 = sum of the negative department 总盈余/亏损 (person-hours S); a surplus dept does not offset a deficit dept */
@@ -2926,7 +2960,7 @@ function noonAuto(){
   adv=def.map(function(d){return d.need==null?PN[d.p]+' has no usable people or time, add people first':PN[d.p]+' is short about '+format2(d.h)+' h, needs about '+d.need+' more'}).join('; ');
   adv+=sur.length?'. Can move people from '+sur.map(function(s){return PN[s.p]+' (surplus about '+format2(s.h)+' h)'}).join(', ')+'; ask for outside support for the rest. ':'. No dept has a surplus; ask for outside support. ';
  }else{
-  adv=def.map(function(d){return d.need==null?PN[d.p]+'人手为0，需先补人':PN[d.p]+'亏损约'+format2(d.h)+'工时，约需补'+d.need+'人'}).join('；');
+  adv=def.map(function(d){return d.need==null?PN[d.p]+(d.h>0?'亏损约'+format2(d.h)+'工时，已过目标时间，需先补人':'人手为0，需先补人'):PN[d.p]+'亏损约'+format2(d.h)+'工时，约需补'+d.need+'人'}).join('；');
   adv+=sur.length?'；可参考从'+sur.map(function(s){return PN[s.p]+'（盈余约'+format2(s.h)+'工时）'}).join('、')+'抽调，盈余不足部分建议申请外部支援；':'；各岗位无富余，建议申请外部支援；';
  }
  return {assess:assess,advice:adv+LEAD_END()};
@@ -2956,7 +2990,7 @@ function pickGapText(x,en){
 function deptLines(c,p){
  var L=[],x=c.pos[p],end=minutesToHm(x.tgt==null?0:x.tgt),en=lang==='en',post=!!x.parts;
  L.push(PN[p]+biText(' 目标 ：',' target: ')+(post?'':x.uph+' '+biText(UPHU[p][0],UPHU[p][1])+biText('，',', '))+biText(end+' 结束','finish by '+end));
- L.push(biText('- 人数当前 '+formatInt(x.n)+' 人','- People now: '+formatInt(x.n))+(x.ib>0||x.inv>0?biText('（',' (')+'OB '+formatInt(x.ob)+(x.ib>0?' + IB '+formatInt(x.ib):'')+(x.inv>0?' + INV '+formatInt(x.inv):'')+biText('）',')'):''));
+ L.push(biText('- 人数当前 '+formatInt(x.n)+' 人','- People now: '+formatInt(x.n))+(x.hc.in_||x.hc.out||x.ib||x.inv?biText('（',' (')+hcText(x.hc)+biText('）',')'):''));
  L.push('- '+remLine(x,p));
  if(post&&x.need!=null&&!x.pend)L.push(biText('- 合计所需： '+format2(x.need)+' 人时','- Work needed: '+format2(x.need)+' labor hours')+(x.gapH>0?biText('（含换单间隔）',' (incl. task gaps)'):''));
  if(x.T==null){
@@ -2994,6 +3028,8 @@ function riskDetailedText(){
  lang==='en'?'[Overall]: '+formatInt(c.M)+' people on site (OB '+formatInt(c.OB)+(c.SUP>0?' + support '+formatInt(c.SUP)+': IB '+formatInt(c.IB)+' / INV '+formatInt(c.INV):'')+'), '+trim2(c.H)+' h left until 15:00. At today\'s live rate ('+format1(c.R)+' orders/h) about '+formatInt(c.K)+' orders can be finished ('+(pre?'predicted':'live')+' remaining: '+formatInt(c.B)+' to pack / '+formatInt(c.C)+' incl. waiting to be bagged)'
  :'【整体测算】：当前在岗共 '+formatInt(c.M)+' 人（OB '+formatInt(c.OB)+' 人'+(c.SUP>0?' + 支援 '+formatInt(c.SUP)+' 人：IB '+formatInt(c.IB)+' / INV '+formatInt(c.INV):'')+'），距 15:00 剩 '+trim2(c.H)+' 小时，按当天实时单效（'+format1(c.R)+' 单/小时）预计可完成约 '+formatInt(c.K)+' 单（'+(pre?'预测':'实时')+'剩余待打包 '+formatInt(c.B)+' 单 / 含待组大包共 '+formatInt(c.C)+' 单）',''];
  POS.forEach(function(p){deptLines(c,p).forEach(function(l){L.push(l)});L.push('')});
+ if(isNum(c.ws.n))L.push(biText('Water Spider：人数当前 '+c.ws.n+' 人','Water Spider: '+c.ws.n+' people now'),'');
+ var xt=xferText();if(xt.length)xt.concat(['']).forEach(function(l){L.push(l)});
  L.push(biText('【综合评估】：','[Assessment]: ')+effectiveValue('noon.assess'));L.push(biText('【运营建议】：','[Advice]: ')+effectiveValue('noon.advice'));
  return L.join('\n');
 }
@@ -3035,15 +3071,14 @@ function openKeys(){
  return {att:[P+'due',P+'present'].concat(ensureAgencyFields().map(function(c){return P+'abs.'+c})),
   fc:[P+'k',P+'ppo',P+'G',P+'N',P+'done',P+'uph',P+'supOn',P+'supN',P+'supT']};
 }
-function peopleKeys(){var a=[];POS.forEach(function(p){a.push('noon.people.'+p,'noon.ib.'+p,'noon.inv.'+p)});return a}
+function peopleKeys(){return []}
 var GROUPS=[
- {id:'people',views:['noon','overview'],t:['人数：OB + IB 支援 + INV 支援','Headcount: OB + IB + INV support'],swap:true,custom:'people',keys:peopleKeys},
+ {id:'people',views:['noon','overview'],t:['人数与调度','Headcount and transfers'],custom:'people',keys:peopleKeys},
  {id:'uph',views:['noon'],blk:'uph',t:['效率基准（UPH）','Efficiency (UPH)'],custom:'uph',keys:function(){return ['noon.uph.pick','noon.uph.pack','noon.uph.ship','noon.eff']}},
  {id:'tgt',views:['noon'],blk:'tgt',t:['目标结束时间','Target end time'],custom:'tgt',keys:function(){return ['noon.target.pick','noon.target.pack','noon.target.ship','noon.now']}},
  {id:'remain',views:['noon'],t:['单量（剩余）','Remaining orders'],keys:function(){return ['noon.remain.pick','noon.remain.pack','noon.remain.ship','noon.prePrint','noon.unbagBase','noon.ppo.pick','noon.ppo.pack','noon.pickMode'].concat(pkKeys())}},
  {id:'noonText',views:['noon'],t:['综合评估 / 运营建议','Assessment / advice'],keys:function(){return ['noon.assess','noon.advice']}},
  {id:'risk',views:['noon','overview'],t:['风险阈值（合计工时）','Risk thresholds (total hours)'],keys:function(){return ['cfg.lowMin','cfg.midMin']},hint:function(){return biText('当前：合计 ≥ '+effectiveValue('cfg.lowMin')+'h 低风险 ／ '+effectiveValue('cfg.midMin')+'h ~ '+effectiveValue('cfg.lowMin')+'h 中风险 ／ < '+effectiveValue('cfg.midMin')+'h 高风险','Now: total ≥ '+effectiveValue('cfg.lowMin')+'h Low / '+effectiveValue('cfg.midMin')+'h~'+effectiveValue('cfg.lowMin')+'h Medium / < '+effectiveValue('cfg.midMin')+'h High')}},
- {id:'swapG',views:[],t:['跨部门调岗','Cross-dept move'],custom:'swapOnly',keys:function(){return []}},
  {id:'overall',views:[],t:['整体参数','Overall parameters'],keys:function(){return ['noon.eff','noon.now']}},
  {id:'dayData',views:['day'],t:['交接 / 工时 / 出勤','Handoff / hours / attendance'],keys:function(){return ['day.handoff','day.undone','day.due','day.present','day.hours','day.ibX','day.sla','day.regH','day.offAt','day.s5n']}},
  {id:'dayNums',views:['day'],t:['日报数字（G/I/J/L/M/P）','Report numbers'],keys:function(){return ['day.G','day.I','day.J','day.L','day.M','day.P']}},
@@ -3104,23 +3139,66 @@ function kpiCard(label,val,keys,sub,go){
  return '<div class="rpt-kp'+(adj?' adj':'')+(go?' rpt-go':'')+'"'+goAttr(go)+'><span class="l">'+escapeHtml(label)+'</span><b>'+escapeHtml(val)+'</b>'+(sub?'<i>'+escapeHtml(sub)+'</i>':'')+'</div>';
 }
 function signed(v){return isNum(v)?(v>=0?'+':'−')+Math.abs(v).toFixed(1)+'h':'-'}
+function hcText(h){return 'OBP '+formatInt(h.obp)+(h.in_?biText(' + 调入 ',' + in ')+h.in_:'')+(h.ib?' + IB '+h.ib:'')+(h.inv?' + INV '+h.inv:'')+(h.out?biText(' − 调出 ',' − out ')+h.out:'')}
 function eqHtml(x,full){
- var t=biText('OB '+formatInt(x.ob)+' + IB '+formatInt(x.ib)+' + INV '+formatInt(x.inv)+' = <b>共 '+formatInt(x.n)+' 人</b>','OB '+formatInt(x.ob)+' + IB '+formatInt(x.ib)+' + INV '+formatInt(x.inv)+' = <b>'+formatInt(x.n)+' total</b>');
+ var t=escapeHtml(hcText(x.hc||x))+' = <b>'+biText('共 '+formatInt(x.n)+' 人',formatInt(x.n)+' total')+'</b>'+((x.hc||x).neg?' <b style="color:var(--rd)">'+biText('⚠ 调出比 OBP 人数多','⚠ more moved out than OBP')+'</b>':'');
  return t;
 }
 function supSummary(c){
  return '<div class="rpt-sup"><div class="s1"><b>'+biText('共来支援 '+c.SUP+' 人','Support total '+c.SUP)+'</b> <span>'+biText('（IB '+c.IB+' 人 / INV '+c.INV+' 人）','(IB '+c.IB+' / INV '+c.INV+')')+'</span></div>'
   +'<div class="s2">'+biText('现场总人数：OB '+formatInt(c.OB)+' + 支援 '+c.SUP+' = <b>合计 '+formatInt(c.M)+' 人</b>','On site: OB '+formatInt(c.OB)+' + support '+c.SUP+' = <b>'+formatInt(c.M)+' total</b>')+'</div></div>';
 }
-function peopleCountColumn(k,cls,tag){
- var adj=isAdj(k);
- return '<div class="rpt-pcc '+cls+(adj?' adj':'')+'"><div class="rpt-pct"><span>'+tag+'</span>'+(adj&&cls==='ob'?'<small>'+biText('自动 ','auto ')+formatInt(autoOf(k))+'</small>':'')+(adj?'<button class="rpt-rs2" data-act="reset" data-k="'+k+'" aria-label="reset">↺</button>':'')+'</div>'
-  +stepper(k)+'</div>';
+function xferBtn(f,t,lab){return '<button class="rpt-chip xf" data-act="xfAdd" data-f="'+f+'" data-p="'+t+'">'+escapeHtml(lab)+' <b>+1</b></button>'}
+function xferRows(list){
+ if(!list.length)return '<div class="hint">'+biText('今天还没有调度记录','No transfers yet')+'</div>';
+ return '<div class="xf-list">'+list.map(function(x){
+  return '<div class="xf-r'+(x.e?' done':'')+'"><div class="xf-t"><b>'+escapeHtml(xn(x.from)+' → '+xn(x.to))+'</b> <b class="xf-n">'+x.n+biText(' 人',' ppl')+'</b><small>'+escapeHtml((x.by&&x.by!=='Lead'?x.by+' · ':'')+format1(xferHours(x))+biText(' 工时',' h')+(x.e?biText(' · 已调回',' · returned'):biText(' · 进行中',' · active')))+'</small></div>'
+   +'<div class="xf-c"><input type="time" class="xf-in" data-xk="'+x.k+'" data-xf="t" value="'+x.t+'" aria-label="'+biText('开始','start')+'"><span>–</span>'+(x.e?'<input type="time" class="xf-in" data-xk="'+x.k+'" data-xf="e" value="'+x.e+'" aria-label="'+biText('结束','end')+'">'
+    :(x.n>1?'<button class="rpt-btn" data-act="xfBack" data-k="'+x.k+'" data-n="1">'+biText('调回 1 人','Return 1')+'</button>':'')+'<button class="rpt-btn" data-act="xfBack" data-k="'+x.k+'">'+biText(x.n>1?'全部调回':'调回',x.n>1?'Return all':'Return')+'</button>')
+   +'<button class="rpt-btn" data-act="xfDel" data-k="'+x.k+'">'+biText('删除','Delete')+'</button></div></div>'}).join('')+'</div>';
 }
 function peopleCtl(p,c){
  var x=(c||computeRiskMetrics()).pos[p];
- return '<div class="rpt-pc"><div class="rpt-pch"><b>'+PN[p]+'</b><span class="rpt-eq">'+eqHtml(x)+'</span></div><div class="rpt-pcg">'
-  +peopleCountColumn('noon.people.'+p,'ob','OB')+peopleCountColumn('noon.ib.'+p,'ib','IB '+biText('支援','sup'))+peopleCountColumn('noon.inv.'+p,'inv','INV '+biText('支援','sup'))+'</div></div>';
+ return '<div class="rpt-pc"><div class="rpt-pch"><b>'+PN[p]+'</b><span class="rpt-eq">'+eqHtml(x)+'</span></div>'
+  +'<div class="xf-row"><span>'+biText('调入本岗','Move in')+'</span>'+XALL.filter(function(q){return q!==p}).map(function(q){return xferBtn(q,p,'← '+xn(q))}).join('')+'</div>'
+  +'<div class="xf-row"><span>'+biText('从本岗调出','Move out')+'</span>'+XALL.filter(function(q){return q!==p}).map(function(q){return xferBtn(p,q,'→ '+xn(q))}).join('')+'</div>'
+  +xferRows(xferList().filter(function(t){return t.from===p||t.to===p}))
+  +'<div class="hint">'+biText('点一下调 1 人，连点累加。基础人数只来自 OBP，点「一起更新」刷新。','One tap moves 1 person; keep tapping to add more. Base headcount comes from OBP only.')+'</div></div>';
+}
+function transferPanel(c){
+ var from=XN[swp.from]?swp.from:'pick';
+ return '<div class="rpt-pc"><div class="xf-hc">'+HD.map(function(p){var h=headcount(p);return '<div><span>'+xn(p)+'</span><b>'+formatInt(h.n)+'</b><small>'+escapeHtml(hcText(h))+(h.neg?' ⚠':'')+'</small></div>'}).join('')+'</div>'
+  +(obpCount('ws')==null&&obpCount('ship')!=null?'<div class="hint">'+biText('这份数据还没拆分 Water Spider，人数暂时含在 Shipping 里','This snapshot still counts Water Spider inside Shipping')+'</div>':'')
+  +'<div class="xf-row"><span>'+biText('从','From')+'</span>'+XALL.map(function(q){return '<button class="rpt-chip'+(from===q?' on':'')+'" data-act="xfFrom" data-p="'+q+'">'+xn(q)+'</button>'}).join('')+'</div>'
+  +'<div class="xf-row"><span>'+biText('调到','To')+'</span>'+XALL.filter(function(q){return q!==from&&!((from==='ib'||from==='inv')&&(q==='ib'||q==='inv'))}).map(function(q){return xferBtn(from,q,'→ '+xn(q))}).join('')+'</div>'
+  +xferRows(xferList())+'</div>';
+}
+function deptHoursCard(){
+ var d=deptHours(),f=function(v){return isNum(v)?format1(v):'-'};
+ return '<section class="rpt-card" id="deptHours"><div class="rpt-ch"><h3>'+biText('各部门真实人效','Real efficiency by dept')+'</h3></div><div style="overflow-x:auto"><table class="tu-t"><thead><tr><th></th><th>'+biText('OBP 工时','OBP h')+'</th><th>'+biText('调入','In')+'</th><th>'+biText('调出','Out')+'</th><th>'+biText('真实工时','Real h')+'</th><th>'+biText('产出','Output')+'</th><th>'+biText('真实人效','Per hour')+'</th></tr></thead><tbody>'
+  +HD.map(function(p){var x=d.rows[p];return '<tr><th>'+xn(p)+'</th><td>'+f(x.obp)+'</td><td>'+(x.in_?'+'+f(x.in_):'0')+'</td><td>'+(x.out?'−'+f(x.out):'0')+'</td><td><b>'+f(x.real)+'</b></td><td>'+(p==='ws'?biText('不计产出','n/a'):x.q==null?'-':formatInt(x.q)+' '+biText(DU[p][0],DU[p][1]))+'</td><td><b>'+(x.eff==null?'-':format1(x.eff)+biText(' '+DU[p][0]+'/时',' '+DU[p][1]+'/h'))+'</b></td></tr>'}).join('')+'</tbody></table></div>'
+  +'<div class="hint">'+(d.other>0?biText('另有 '+format1(d.other)+' 工时在 OBP 里是其他岗位，没有算进上面。',format1(d.other)+' h belong to other OBP positions and are not shown. '):'')+(d.has?'':biText('还没有 OBP 每人工时，真实工时待拉数。','No per-person OBP hours yet. '))+biText('真实工时 = OBP 工时 + 调入 − 调出，算到 '+minutesToHm(xferUntil()||0)+'；调度工时没有扣午休。','Real hours = OBP + in − out, up to '+minutesToHm(xferUntil()||0)+'; meal breaks are not deducted from transfers.')+'</div></section>';
+}
+/* tapping the same move again within 2 minutes adds to the same record */
+function xferAdd(f,t){
+ if(isDateFrozen(selDate)||f===t||!XN[f]||!XN[t])return;
+ if(HD.indexOf(f)>=0){var h=headcount(f);if(!isNum(h.n)){toast(biText('还没有 '+xn(f)+' 的 OBP 人数，先更新人数','No OBP headcount for '+xn(f)+' yet'));return}if(h.n<1){toast(biText(xn(f)+' 没有人可以调了','Nobody left in '+xn(f)));return}}
+ var now=Date.now(),last=xferList().filter(function(x){return x.from===f&&x.to===t&&!x.e&&now-(x.u||x.c||0)<120000}).pop(),v,k;
+ if(last){k=last.k;v={from:f,to:t,n:last.n+1,t:last.t,e:null,c:last.c,u:now,by:last.by}}
+ else{k='xfer.'+newId();v={from:f,to:t,n:1,t:nyTimeParts().hm,e:null,c:now,u:now,by:leadName()}}
+ var lab='⇄ '+xn(f)+' → '+xn(t)+' '+v.n+biText(' 人',' ppl'),e=commit([{k:k,v:v}],lab);renderAll();if(e)showUndo(lab,e.id);
+}
+function xferBack(k,n){
+ var x=xferList().filter(function(y){return y.k===k})[0];if(!x||x.e)return;var hm=nyTimeParts().hm;if(selDate!==nyTimeParts().date||(hmToMinutes(hm)<hmToMinutes(x.t)))hm=selDate!==nyTimeParts().date?effectiveValue('day.offAt'):x.t;
+ var mk=function(m,e){return {from:x.from,to:x.to,n:m,t:x.t,e:e,c:x.c,u:0,by:x.by}},ch=n&&n<x.n?[{k:k,v:mk(x.n-n,null)},{k:'xfer.'+newId(),v:mk(n,hm)}]:[{k:k,v:mk(x.n,hm)}];
+ var lab='↩ '+biText('调回 ','Return ')+xn(x.to)+' → '+xn(x.from)+' '+(n&&n<x.n?n:x.n)+biText(' 人',' ppl'),e=commit(ch,lab);renderAll();if(e)showUndo(lab,e.id);
+}
+function xferDel(k){var x=xferList().filter(function(y){return y.k===k})[0];if(!x)return;var lab=biText('已删除调度：','Deleted: ')+xferLine(x),e=commit([{k:k}],lab);renderAll();if(e)showUndo(lab,e.id)}
+function xferTime(k,w,val){
+ var x=xferList().filter(function(y){return y.k===k})[0];if(!x||!/^\d{2}:\d{2}$/.test(val)){renderAll();return}
+ var v={from:x.from,to:x.to,n:x.n,t:w==='t'?val:x.t,e:w==='e'?val:x.e||null,c:x.c,u:0,by:x.by};
+ if(v.e&&hmToMinutes(v.e)<hmToMinutes(v.t)){toast(biText('结束时间不能早于开始时间','End cannot be before start'));renderAll();return}
+ var lab=biText('调度时间改为 ','Transfer time: ')+xferLine(v),e=commit([{k:k,v:v}],lab);renderAll();if(e)showUndo(lab,e.id);
 }
 function renderStrip(){
  var el=$('#rptStrip');if(!el)return;
@@ -3148,7 +3226,7 @@ function renderOverview(){
    +'<div class="rpt-ovr">'+POS.map(function(p){
     var x=rc.pos[p],lv=deptRiskLevel(x),cls=x.pend?'pos-pend':x.S==null?'pos-loss':(x.S>=0?'pos-surplus':'pos-loss');
     return '<div class="rpt-pos rpt-go '+lv+' '+cls+'"'+goAttr(['noon',p])+'><span class="n">'+PN[p]+' '+rbadge(lv)+'</span><span class="v">'+(x.S==null?'-':signed(x.S))+'</span>'
-     +'<span class="s">'+formatInt(x.n)+biText(' 人',' ppl')+' (OB '+formatInt(x.ob)+' + IB '+formatInt(x.ib)+' + INV '+formatInt(x.inv)+') · '+biText('剩余 ','left ')+formatInt(x.rem)+biText(' 单',' orders')+'</span></div>';
+     +'<span class="s">'+formatInt(x.n)+biText(' 人',' ppl')+' ('+escapeHtml(hcText(x.hc))+') · '+biText('剩余 ','left ')+formatInt(x.rem)+biText(' 单',' orders')+'</span></div>';
    }).join('')+'</div></section>';
   h+='<section class="rpt-card"><div class="rpt-ch"><h3>'+biText('白班开班出勤（实到/应到）','Day opening attendance (present/due)')+'</h3></div><div class="rpt-mini">'
    +DSLOTS.map(function(S){var q=slotNums(S);return kpiCard(slotLabel(S),formatInt(q.present)+'/'+formatInt(q.due),['open.'+S+'.present','open.'+S+'.due'],null,['open','',S])}).join('')+'</div></section>';
@@ -3213,8 +3291,9 @@ function fullDayBudgetCalc(){
   std=std==null||r.std==null?null:std+r.std;
  });
  o.std=std;
+ var wsn=headcount('ws').n,wsm=isNum(wsn)&&wsn>0?mean('ws','norm'):0;o.wsN=isNum(wsn)?wsn:0;o.wsH=wsm==null?0:o.wsN*wsm;if(o.left!=null)o.left-=o.wsH;/* Water Spider hours use budget but make no pieces */
  o.avail=POS.reduce(function(t,p){return t==null||o.rows[p].avail==null?null:t+o.rows[p].avail},0);
- o.plan=o.avail!=null&&isNum(o.spent)?o.spent+o.avail:null;
+ o.plan=o.avail!=null&&isNum(o.spent)?o.spent+o.avail+o.wsH:null;
  o.reqUph=o.plan>0&&o.Ptotal!=null?o.Ptotal/o.plan:null;/* what the current people must reach to finish everything */
  o.gone=o.left!=null&&o.left<=0&&std>0;/* the hours already used break the target */
  var hNew=o.sla==null?0:Math.max(0,(o.sla-o.now)/60);if(hNew>5)hNew-=0.5;
@@ -3240,7 +3319,7 @@ function renderDayBudgetCard(){
  var vd=c.reqUph==null||c.net==null&&!c.gone?biText('缺数据','Missing data'):c.gone?biText('已经到不了 '+T,'Cannot reach '+T):c.net<0?biText('还差 '+-c.net+' 人',-c.net+' more needed'):c.short>0?biText('总人数够，要调岗','Enough people, move some'):c.late?biText('人够，要留到 '+minutesToHm(c.late),'Enough, stay until '+minutesToHm(c.late)):biText('人够'+(c.net>0?'，多 '+c.net+' 人':''),'Enough'+(c.net>0?', '+c.net+' spare':''));
  var h='<section class="rpt-card tu-card" id="tuCard"><div class="rpt-ch"><h3>'+biText('按件效反推人数','Staffing from UPH')+'</h3><span class="tu-badge '+(bad?'':c.reqUph==null||c.net==null?'na':'ok')+'">'+escapeHtml(vd)+'</span></div>';
  h+='<div class="tu-tgt"><label class="tu-lbl" for="tuUph">'+biText('目标件效','Target UPH')+'</label><div class="tu-st"><button type="button" class="tu-sb" data-tu="-1" aria-label="−">−</button><input class="tu-in" id="tuUph" inputmode="numeric" autocomplete="off" value="'+T+'"><button type="button" class="tu-sb" data-tu="1" aria-label="+">+</button></div></div>';
- var ppl=POS.reduce(function(t,p){return t==null||!isNum(c.rows[p].n)?null:t+c.rows[p].n},0),ln=function(a,v,cls,b){return '<div class="tu-ln"><span>'+a+'</span><span>'+biText('件效 ','UPH ')+'<b class="'+cls+'">'+v+'</b>'+b+'</span></div>'};
+ var ppl=POS.reduce(function(t,p){return t==null||!isNum(c.rows[p].n)?null:t+c.rows[p].n},c.wsN||0),ln=function(a,v,cls,b){return '<div class="tu-ln"><span>'+a+'</span><span>'+biText('件效 ','UPH ')+'<b class="'+cls+'">'+v+'</b>'+b+'</span></div>'};
  /* more people = more hours = lower UPH: show both ends */
  h+='<div class="tu-req">'+(c.reqUph==null||ppl==null?'-':ln(biText('现在 '+ppl+' 人做完','Now, '+ppl+' people'),f1(c.reqUph),c.reqUph>T?'bad':'ok',c.reqUph>T?biText('，太赶',' too fast'):'')
   +(!c.gone&&(c.net<0&&c.reqUph>T||c.net>0&&!c.late&&c.reqUph<T)?ln(c.net<0?biText('加到 '+(ppl-c.net)+' 人','With '+(ppl-c.net)+' people'):biText('减到 '+(ppl-c.net)+' 人','With '+(ppl-c.net)+' people'),biText('约 ','about ')+T,'ok',''):''))
@@ -3256,7 +3335,7 @@ function renderDayBudgetCard(){
   :'<div class="hint">'+biText('还没有 OBP 每人明细，现在按平均工时估算','No per-person OBP data yet; using the average')+'</div>');
  var row=function(l,k){return '<span class="tu-lbl">'+l+'</span><div class="tu-std">'+stepper(k)+(isAdj(k)?'<button class="rpt-rs" data-act="reset" data-k="'+k+'" aria-label="reset">↺</button>':'')+'</div>'};
  h+=fold('set',biText('设置','Settings'),'<div class="tu-set">'+row(biText('留下做 5S','Stay for 5S'),'day.s5n')+row(biText('正常收工','Normal finish'),'day.offAt')+row(biText('SLA 截止','SLA deadline'),'day.sla')+row(biText('每人工时','Hours each'),'day.regH')
-  +POS.map(function(p){return row(PN[p]+biText(' 人数',' people'),'noon.people.'+p)}).join('')+POS.map(function(p){return row(PN[p]+(p==='ship'?biText(' 单/h',' orders/h'):biText(' 件/h',' pcs/h')),'noon.uph.'+p)}).join('')+'</div>'
+  +POS.map(function(p){return row(PN[p]+(p==='ship'?biText(' 单/h',' orders/h'):biText(' 件/h',' pcs/h')),'noon.uph.'+p)}).join('')+'</div>'
   +'<div class="hint" id="tuSum">'+biText('数据 ','Data ')+minutesToHm(c.now)+' · '+biText('总件数 ','pieces ')+formatInt(c.Ptotal)+' · '+biText('已用 ','used ')+f1(c.spent)+'h · '+biText('目标下还能用 ','left at target ')+f1(c.left)+'h<br>'+biText('目标 '+T+' 折合各岗：','At '+T+': ')+POS.map(function(p){return PN[p]+' '+(isNum(c.rows[p].rate)?formatInt(Math.round(c.rows[p].rate)):'-')}).join(' · ')+'</div>');
  return h+'</section>';
 }
@@ -3265,7 +3344,7 @@ function renderDayReport(){
  var d=dayCalc(),st=d.handoff==null?'-':d.handoff==='all'?biText('全部交接','All handed over'):biText('未全部交接','Not all handed');
  return '<section class="rpt-card">'+cardHead('day',biText('白班日报','Day shift report'),'<span class="rpt-rb '+(d.handoff==null?'rpt-r-pend':d.handoff==='all'?'rpt-r-low':'rpt-r-mid')+'">'+(d.handoff==null?'○':d.handoff==='all'?'●':'▲')+' '+st+'</span>')
   +'<div class="rpt-kps">'+kpiCard('SLA',d.sla==null?'-':pct2(d.sla),['day.L','day.I'])+kpiCard(biText('结单比例','Close ratio'),pct2(d.close),['day.I','day.G'])+kpiCard(biText('单效','Orders/h'),format2(d.ue),['day.M','day.hours','day.ibX'])+kpiCard(biText('件效','Pieces/h'),format2(d.pe),['day.P','day.hours','day.ibX'])+'</div>'
-  +preBlock('day')+cardFoot('day')+'</section>'+renderDayBudgetCard();
+  +preBlock('day')+cardFoot('day')+'</section>'+deptHoursCard()+renderDayBudgetCard();
 }
 function renderNightReport(){
  var n=nightCalc();
@@ -3317,7 +3396,7 @@ function renderOpening(){
  return h;
 }
 function deptRiskLevel(x){return x.pend?'pend':x.S==null?'high':(x.S>=0?'low':(x.S>=-8?'mid':'high'))}
-function deptKeys(p){return ['noon.people.'+p,'noon.ib.'+p,'noon.inv.'+p,'noon.uph.'+p,'noon.target.'+p,'noon.remain.'+p].concat(p==='ship'?[]:['noon.ppo.'+p],p==='pack'?['noon.prePrint','noon.unbagBase']:[],p==='pick'?['noon.pickMode'].concat(pkKeys()):[])}
+function deptKeys(p){return ['noon.uph.'+p,'noon.target.'+p,'noon.remain.'+p].concat(p==='ship'?[]:['noon.ppo.'+p],p==='pack'?['noon.prePrint','noon.unbagBase']:[],p==='pick'?['noon.pickMode'].concat(pkKeys()):[])}
 function sumKeys(){return ['noon.eff','noon.ppo.pick','noon.ppo.pack','noon.now','cfg.lowMin','cfg.midMin','noon.assess','noon.advice']}
 function riskSubTabs(c){
  var h='<div class="rpt-dsub" role="tablist" aria-label="'+biText('风险评估子页','Risk sub-pages')+'">';
@@ -3334,7 +3413,7 @@ function deptSumCards(c){
   var x=c.pos[p],lv=deptRiskLevel(x),cls=x.pend?'pos-pend':x.S==null?'pos-loss':(x.S>=0?'pos-surplus':'pos-loss'),ad=deptKeys(p).some(isAdj);
   return '<button type="button" class="rpt-pos '+lv+' '+cls+'" data-act="nsub" data-s="'+p+'"><h4><span>'+PN[p]+'</span><span>'+(x.S==null?(x.pend?biText('待拉数','Pending'):'-'):(x.S>=0?'● ':'▲ ')+(x.S>=0?biText('盈余','surplus'):biText('亏损','deficit')))+'</span></h4>'
   +'<div class="v">'+signed(x.S)+'</div>'/* T-104: 风险评估汇总 三岗卡片大字 = 总盈亏工时 (person-hours S), 预计完成 stays in subtitle */
-  +'<div class="s">OB '+formatInt(x.ob)+' + IB '+formatInt(x.ib)+' + INV '+formatInt(x.inv)+' = <b>'+formatInt(x.n)+biText(' 人',' ppl')+'</b>'+'</div>'
+  +'<div class="s">'+escapeHtml(hcText(x.hc))+' = <b>'+formatInt(x.n)+biText(' 人',' ppl')+'</b>'+'</div>'
   +'<div class="s">'+(x.mode==='pre'?biText('预测剩余 ','Pred. left '):biText('实时剩余 ','Live left '))+formatInt(x.rem)+biText(' 单',' orders')+(p==='ship'?'':(x.parts?'':' ≈ '+formatInt(x.pcs)+biText(' 件',' pcs')))+biText(' · 预计完成 ',' · ETA ')+(x.fin!=null?minutesToHm(x.fin):'-')+'</div>'
   +'<div class="go">'+biText('编辑本岗 →','Edit →')+'</div></button>';
  }).join('')+'</div>';
@@ -3344,7 +3423,8 @@ function renderRiskSummary(c){
   +'<div class="rpt-kps">'+kpiCard(biText('三岗位合计','Total'),c.na?'-':signed(c.sum),peopleKeys().concat(['noon.remain.pick','noon.remain.pack','noon.remain.ship','noon.pickMode','noon.ppo.pick','noon.ppo.pack'],pkKeys()),biText('阈值 ','thr ')+effectiveValue('cfg.lowMin')+' / '+effectiveValue('cfg.midMin'))
   +kpiCard(biText('现场总人数','On site'),formatInt(c.M)+(isNum(c.M)?biText(' 人',''):''),peopleKeys(),'OB '+formatInt(c.OB)+' + IB '+formatInt(c.IB)+' + INV '+formatInt(c.INV))+kpiCard(biText('距15:00','To 15:00'),trim2(c.H)+'h',['noon.now'])+kpiCard(biText('预计可完成','Est. capacity'),formatInt(c.K),['noon.eff'].concat(peopleKeys(),['noon.now']),biText('单','orders'))+'</div>'
   +'<div class="hint" style="margin:6px 0 2px">'+remModeT(c.mode)+' · '+biText('Picking / Packing 按件效（剩余单量 × 件/单比），Shipping 按包裹（1 包裹 = 1 单）','Picking / Packing in pieces (orders × pcs/order), Shipping in parcels (1 parcel = 1 order)')+'</div>'
-  +'<div class="hint rpt-pprsum" style="margin:0 0 4px">'+biText('单多比例（件/单）：Picking ','Pcs/order ratio: Picking ')+'<b>'+format3(c.pos.pick.ppo)+'</b>'+biText(' · Packing ',' · Packing ')+'<b>'+format3(c.pos.pack.ppo)+'</b>'+biText('（在各分岗页调整）',' (adjust on each dept page)')+'</div>'+deptSumCards(c)+preBlock('noon')+cardFoot('noon')+'</section>';
+  +'<div class="hint rpt-pprsum" style="margin:0 0 4px">'+biText('单多比例（件/单）：Picking ','Pcs/order ratio: Picking ')+'<b>'+format3(c.pos.pick.ppo)+'</b>'+biText(' · Packing ',' · Packing ')+'<b>'+format3(c.pos.pack.ppo)+'</b>'+biText('（在各分岗页调整）',' (adjust on each dept page)')+'</div>'+deptSumCards(c)+preBlock('noon')+cardFoot('noon')+'</section>'
+  +'<section class="rpt-card" id="xferCard"><div class="rpt-ch"><h3>'+biText('人数与调度','Headcount and transfers')+'</h3></div>'+transferPanel(c)+'</section>'+deptHoursCard();
 }
 function renderRiskDept(p,c){
  var x=c.pos[p],lv=deptRiskLevel(x),ad=adjKeysCount(deptKeys(p));
@@ -3360,7 +3440,7 @@ function renderRiskDept(p,c){
   +deptPreBlock(p)+'</div></details></section>';
  /* High-frequency ops (headcount + remaining) */
  h+='<section class="rpt-card rpt-dept">'
-  +'<section class="rpt-blk ppl"><div class="rpt-bh"><span class="rpt-bt">'+biText('人数：OB + IB 支援 + INV 支援','Headcount: OB + IB + INV')+'</span></div>'
+  +'<section class="rpt-blk ppl"><div class="rpt-bh"><span class="rpt-bt">'+biText('人数与调度','Headcount and transfers')+'</span></div>'
   +peopleCtl(p,c)+'</section>'
   +((p==='pick'&&x.parts)?'<section class="rpt-blk ppl"><div class="rpt-bh"><span class="rpt-bt">'+biText('本岗剩余工作量（12:00 后）','Remaining workload (after 12:00)')+'</span></div>'+pickModeUi(x)+'</section>'
    :'<section class="rpt-blk ppl"><div class="rpt-bh"><span class="rpt-bt">'+biText('本岗剩余单量 · ','Remaining · ')+remModeT(x.mode)+'</span></div>'+item('noon.remain.'+p)+(p==='pack'?item('noon.prePrint')+item('noon.unbagBase'):'')+remWork(x,p)+'</section>');
@@ -3464,12 +3544,6 @@ function trio(keys,cls){
  }).join('')+'</div>';
 }
 function chipRow(k){var o=FD[k],v=effectiveValue(k);return o.chips?'<div class="rpt-chips">'+o.chips.map(function(c,i){return '<button class="rpt-chip'+(c.v!=null&&(typeof c.v==='string'?v===c.v:Number(v)===c.v)?' on':'')+'" data-act="chip" data-k="'+k+'" data-i="'+i+'">'+escapeHtml(biText(c.t,c.e))+'</button>'}).join('')+'</div>':''}
-function swapUi(open){
- function swapRoleButtons(role,cur){return POS.map(function(p){return '<button class="rpt-chip'+(cur===p?' on':'')+'" data-act="swp'+role+'" data-p="'+p+'">'+PN[p]+'</button>'}).join('')}
- return '<details class="rpt-swap" data-g="swap"'+((gopen.swap===undefined?open:gopen.swap)?' open':'')+'><summary style="cursor:pointer;min-height:36px;font-weight:800">⇄ '+biText('调岗（调动 OB 人员）','Move OB people')+'</summary><div class="rw"><b>'+biText('从','From')+'</b>'+swapRoleButtons('From',swp.from)+'</div><div class="rw"><b>'+biText('到','To')+'</b>'+swapRoleButtons('To',swp.to)+'</div><div class="rw"><b>'+biText('人数','Count')+'</b>'
-  +[1,2,3,5].map(function(n){return '<button class="rpt-chip'+(swp.n===n?' on':'')+'" data-act="swpN" data-n="'+n+'">'+n+'</button>'}).join('')+'</div>'
-  +'<button class="rpt-btn pri" style="width:100%;min-height:52px" data-act="swpGo">⇄ '+biText('确认调岗：','Move: ')+PN[swp.from]+' → '+PN[swp.to]+' × '+swp.n+'</button></details>';
-}
 function renderAdjustDrawer(){
  var h='<div class="rpt-ph">⚙ '+biText('调人 / 系数设置','Headcount & Settings')+'<button class="rpt-btn rpt-x" data-act="panelClose" aria-label="Close">✕</button></div>';
  h+='<div class="hint">'+biText('常规调人在上方；低频系数收在底部折叠区。改动即时重算并同步。','Routine headcount on top; daily coefficients folded below. Changes sync instantly.')+'</div>';
@@ -3480,17 +3554,14 @@ function renderAdjustDrawer(){
  var loG=pgs.filter(function(g){return g&&LOW_IDS[g.id]});
  var txtG=pgs.filter(function(g){return g&&g.id==='noonText'});
  function renderG(g,defOpen){
-  if(g.custom==='swapOnly')return swapUi(false);
   var ks=g.keys(),gn=adjKeysCount(ks),isOpen=gopen[g.id]===undefined?defOpen:gopen[g.id];
   var out='<details class="rpt-g" data-g="'+g.id+'"'+(isOpen?' open':'')+'><summary>'+escapeHtml((g.slotT?slotLabel(curSlot())+' · ':'')+biText(g.t[0],g.t[1]))+'</summary><div class="rpt-gb">';
   if(g.hint)out+='<div class="hint">'+escapeHtml(g.hint())+'</div>';
   if(gn)out+='<div class="rpt-gt"><button class="rpt-btn" data-act="resetG" data-g="'+g.id+'">↺ '+biText('还原本组','Reset group')+'</button></div>';
   if(g.custom==='people'){
    var pc=computeRiskMetrics();
-   out+=supSummary(pc)+'<div class="rpt-lg"><i style="color:#2563eb">OB</i> '+biText('本部门','own')+' · <i style="color:#7c3aed">IB</i> '+biText('入库支援','IB sup')+' · <i style="color:#0d9488">INV</i> '+biText('库存支援','INV sup')+'</div>';
-   out+='<div>'+POS.map(function(p){return peopleCtl(p,pc)}).join('')+'</div>';
+   out+=transferPanel(pc);
   }else ks.forEach(function(k){if(FD[k])out+=item(k)});
-  if(g.swap)out+=swapUi(false);
   return out+'</div></details>';
  }
  hiG.forEach(function(g){h+=renderG(g,true)});
@@ -3670,7 +3741,7 @@ var SPEC={
  night_report:{n:['N','pieces','hours','due','present']},
  open:{n:OPEN_N,tm:OPEN_TM},
  open_night:{n:['due','present','avg_uph','absent.Lyneer','absent.WFE','absent.GS','absent.Central','absent.EMEC']},
- noon:{n:['present_all','day_eff','support.ib.pick','support.ib.pack','support.ib.ship','support.inv.pick','support.inv.pack','support.inv.ship','people.pick','people.pack','people.ship','remain.unwave','remain.unpick','remain.unseed','remain.uncheck','remain.unbag','remain.unwave_units','remain.unpick_units','remain.unseed_units','remain.uncheck_units','remain.pre_print_unpacked','ji_7d','remain.single','remain.top','remain.mix','total_orders','pick_uph_live.single','pick_uph_live.mix','pick_uph_live.hot','pick_uph','pack_uph','ship_uph'],tm:['now','targets.pick','targets.pack','targets.ship']}
+ noon:{n:['present_all','day_eff','support.ib.pick','support.ib.pack','support.ib.ship','support.inv.pick','support.inv.pack','support.inv.ship','people.pick','people.pack','people.ship','people.ws','day_out.pick','day_out.ship','remain.unwave','remain.unpick','remain.unseed','remain.uncheck','remain.unbag','remain.unwave_units','remain.unpick_units','remain.unseed_units','remain.uncheck_units','remain.pre_print_unpacked','ji_7d','remain.single','remain.top','remain.mix','total_orders','pick_uph_live.single','pick_uph_live.mix','pick_uph_live.hot','pick_uph','pack_uph','ship_uph'],tm:['now','targets.pick','targets.pack','targets.ship']}
 };
 function getPath(o,p){var a=p.split('.');for(var i=0;i<a.length;i++){if(o==null||typeof o!=='object')return undefined;o=o[a[i]]}return o}
 function upgradeImport(j,warns){
@@ -3850,17 +3921,10 @@ $('#rptRoot').addEventListener('click',function(e){
   if(!armed){armed=true;clearTimeout(armT);armT=setTimeout(function(){armed=false;renderAll()},3000);renderAll();return}
   armed=false;clearTimeout(armT);resetKeys(allActiveKeys(),biText('已还原全部自动值','All values reset to auto'));renderAll();
  }
- else if(a==='swpFrom'){swp.from=b.dataset.p;if(swp.to===swp.from)swp.to=POS.filter(function(p){return p!==swp.from})[0];renderAll()}
- else if(a==='swpTo'){swp.to=b.dataset.p;if(swp.to===swp.from)swp.from=POS.filter(function(p){return p!==swp.to})[0];renderAll()}
- else if(a==='swpN'){swp.n=+b.dataset.n;renderAll()}
- else if(a==='swpGo'){
-  var fk='noon.people.'+swp.from,tk='noon.people.'+swp.to;
-  if(effectiveValue(fk)<swp.n){toastBad(fk,biText(PN[swp.from]+' OB 只有 '+effectiveValue(fk)+' 人，不够调','Not enough OB in '+PN[swp.from]));return}
-  var nt=clampNum(tk,effectiveValue(tk)+swp.n);if(nt==null)return;
-  var lab='⇄ '+biText('调岗（OB） ','Move (OB) ')+PN[swp.from]+' → '+PN[swp.to]+' × '+swp.n;
-  var e2=commit([{k:fk,v:effectiveValue(fk)-swp.n},{k:tk,v:nt}],lab);
-  renderAll();if(e2)showUndo(lab,e2.id);
- }
+ else if(a==='xfFrom'){swp.from=b.dataset.p;renderAll()}
+ else if(a==='xfAdd')xferAdd(b.dataset.f,b.dataset.p);
+ else if(a==='xfBack')xferBack(k,+b.dataset.n||0);
+ else if(a==='xfDel')xferDel(k);
  else if(a==='undo')undoEntry(b.dataset.id);
  else if(a==='riskVer'){riskVer=b.dataset.v==='brief'?'brief':'full';renderAll()}
  else if(a==='copy')doCopy(b.dataset.v,false);
@@ -3881,6 +3945,7 @@ $('#rptRoot').addEventListener('change',function(e){
  if(t.id==='tuUph'){var tv=Number(String(t.value).trim());if(String(t.value).trim()===''||!isFinite(tv)){t.value=targetUphValue();return}saveTargetUph(tv);renderAll();return}
  if(t.id==='rptDatePick'){selDate=/^\d{4}-\d{2}-\d{2}$/.test(t.value)?t.value:nyTimeParts().date;renderAll();snapEnsure();return}
  if(t.id==='rptLead'){storageSet(K.lead,t.value.trim());return}
+ if(t.classList.contains('xf-in')){xferTime(t.dataset.xk,t.dataset.xf,t.value);return}
  if(!t.classList.contains('rpt-in'))return;
  var k=t.dataset.k,o=FD[k],raw=t.value.trim();
  if(o.t==='text'){setVal(k,raw);renderAll();return}
