@@ -2194,12 +2194,17 @@ var Store={
   SS.pulling=p;return p;
  }
 };
+var LOG_MAX=30,LOG_KEEP_MS=3*86400*1000;
+function pruneLog(arr){
+ var cut=Date.now()-LOG_KEEP_MS;
+ return (arr||[]).filter(function(e){return e&&(+e.at||0)>=cut}).slice(-LOG_MAX);
+}
 function mergeShared(a,b){
  var o=normShared(clone(a));b=normShared(b);
  Object.keys(b.fields).forEach(function(k){var x=o.fields[k],y=b.fields[k];if(!x||(y.at||0)>(x.at||0))o.fields[k]=y});
  var seen={};o.log.forEach(function(e){seen[e.id]=e});
  b.log.forEach(function(e){if(!seen[e.id]){o.log.push(e);seen[e.id]=e}else if(e.undone&&!seen[e.id].undone)seen[e.id].undone=true});
- o.log.sort(function(p,q){return (p.at||0)-(q.at||0)});if(o.log.length>200)o.log=o.log.slice(-200);
+ o.log.sort(function(p,q){return (p.at||0)-(q.at||0)});o.log=pruneLog(o.log);
  o.rev=Math.max(o.rev||0,b.rev||0);return o;
 }
 
@@ -2543,7 +2548,7 @@ function commit(changes,lab,opts){
  var last=shared.log[shared.log.length-1],merge=opts&&opts.merge&&last&&!last.undone&&!last.lab&&!lab&&last.by===by&&now-last.at<8000&&last.ch.length===1&&ch.length===1&&last.ch[0].k===ch[0].k;
  var e;
  if(merge){last.ch[0].to=ch[0].to;last.at=now;e=last}
- else{e={id:newId(),at:now,by:by,lab:lab||'',ch:ch};shared.log.push(e);if(shared.log.length>200)shared.log.shift()}
+ else{e={id:newId(),at:now,by:by,lab:lab||'',ch:ch};shared.log.push(e);shared.log=pruneLog(shared.log)}
  persist();return e;
 }
 function undoEntry(id){
@@ -2676,7 +2681,21 @@ window.addEventListener('storage',function(e){if(e.key===PULL_LOCK_KEY||e.key===
 var syn={busy:false,type:'',msg:'',kind:''};
 function curShift(){return shift==='night'?'night':'day'}
 function syncType(){return curShift()}/* v10: ⚡ always refreshes the active shift (+ selected date) */
+function isDateFrozen(d){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(d||''))return false;
+ var t=nyTimeParts().date,p1=t.split('-'),p2=d.split('-');
+ var diff=Math.round((Date.UTC(+p1[0],+p1[1]-1,+p1[2])-Date.UTC(+p2[0],+p2[1]-1,+p2[2]))/86400000);
+ return diff>2;
+}
 function renderRefreshButtons(){
+ if(isDateFrozen(selDate)){
+  var ft=biText('历史日期已归档（只读），仅最近 3 天支持更新','Historical date archived (read-only); only the last 3 days can be updated');
+  var da=' disabled aria-disabled="true" style="opacity:.48;cursor:not-allowed" title="'+ft+'"';
+  var badge='<span class="rpt-pill" style="opacity:.85" title="'+ft+'">🔒 '+biText('历史日期已归档（只读）','Archived (Read-only)')+'</span>';
+  if(shift==='night')return '<div class="rpt-updg">'+badge+'<button class="rpt-upd wrk"'+da+'>🌙 '+biText('更新夜班','Update Night')+'</button></div>';
+  if(view==='noon')return '<div class="rpt-updg">'+badge+'<button class="rpt-upd ppl"'+da+'>👥 '+biText('人数','Headcount')+'</button><button class="rpt-upd wrk"'+da+'>📦 '+biText('单/件数','Orders/Pcs')+'</button><button class="rpt-upd"'+da+'>🔄 '+biText('一起更新','Both')+'</button></div>';
+  return '<div class="rpt-updg">'+badge+'<button class="rpt-upd ppl"'+da+'>👥 '+biText('更新人数','Headcount')+'</button><button class="rpt-upd wrk"'+da+'>📦 '+biText('更新单/件数','Orders/Pcs')+'</button></div>';
+ }
  if(pullBusyNow()){
   var bt=syn.type==='people'?biText('更新人数中…','Updating headcount…'):(syn.type==='workload'?biText('更新单/件数中…','Updating orders/pcs…'):(syn.type==='day'?biText('同步更新中…','Updating both…'):biText('更新中…','Updating…')));
   return '<div class="rpt-updg"><button class="rpt-upd busy" data-act="sync" data-t="'+(syn.type||syncType())+'" aria-busy="true"><span class="rpt-spin"></span>'+bt+'</button></div>';
@@ -2688,6 +2707,7 @@ function renderRefreshButtons(){
 }
 function synSet(type,kind,msg,busy){syn.type=type;syn.kind=kind;syn.msg=msg;syn.busy=!!busy;renderAll()}
 function runSync(type){
+ if(isDateFrozen(selDate)){toast(biText('历史日期已归档（只读），不再更新','Historical date archived (read-only)'),2400);return}
  if(!pullLockAcquire()){pullBusyNotice();return}/* v14: a pull is already in flight -> no second request */
  var lockId=pullLock.id;
  try{runSyncLocked(type,lockId)}
@@ -2711,6 +2731,7 @@ function pullSig(type,d,at,sd){
  return pullAsof(type,d,sd);
 }
 function runSyncLocked(type,lockId){
+ if(isDateFrozen(selDate)){pullLockRelease(lockId);toast(biText('历史日期已归档（只读），不再更新','Historical date archived (read-only)'),2400);return}
  var cfg=syncCfg(),appsUrl=String(cfg.appsScriptUrl||'').trim(),hook=String(cfg.webhookUrl||'').trim();
  var useApps=isHttpUrl(appsUrl),useHook=!useApps&&isHttpUrl(hook);/* webhook is a fallback ONLY when no Apps Script URL */
  var slot=type==='day'?'live':(view==='open'?curSlot():curShift());/* 'live': a combined pull must never write the fixed 07:15 / 08:15 snapshots */
