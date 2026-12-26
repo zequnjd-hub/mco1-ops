@@ -2481,8 +2481,8 @@ function ppoDeptNote(p){var lg=ppoLegacy();if(lg!=null&&!ppoDeptReset(p)&&!activ
 });
 function ppoDeptEff(p){var v=effectiveValue('noon.ppo.'+p);return isNum(v)&&v>0?v:null}
 registerField('noon.prePrint',{t:'num',l:['爆品提前打单未打包（加到Packing）','Pre-printed, unpacked (adds to Packing)'],min:0,max:50000,step:10,note:function(){var u=dateField('noon.remain.unbag',null);return isNum(u)?biText('自动 = Not Containerized '+formatInt(u)+' − 正常等待量 '+formatInt(effectiveValue('noon.unbagBase'))+'，低于正常量按 0','Auto = Not Containerized '+formatInt(u)+' − normal queue '+formatInt(effectiveValue('noon.unbagBase'))+', min 0'):''},auto:prePrintAuto});
-/* Kevin 2026-12-26: labels printed ahead leave Not Pack and wait in Not Containerized, but still need packing. Above the normal queue (300-400) they are pre-printed, unpacked. Only for snapshots with live units, so older reports do not change. */
-registerField('noon.unbagBase',{t:'num',l:['Not Containerized 正常等待量','Normal Not Containerized queue'],min:0,max:5000,step:50,chips:[{t:'300',v:300},{t:'350',v:350},{t:'400',v:400}],auto:function(){return 350}});
+/* Kevin 2026-12-26: labels printed ahead leave Not Pack and wait in Not Containerized, but still need packing. Above the normal queue (400; set 0 when none is waiting on the floor) they are pre-printed, unpacked. Only for snapshots with live units, so older reports do not change. */
+registerField('noon.unbagBase',{t:'num',l:['Not Containerized 正常等待量','Normal Not Containerized queue'],min:0,max:5000,step:50,chips:[{t:'现场没货 0',e:'None on floor 0',v:0},{t:'300',v:300},{t:'400',v:400}],auto:function(){return 400}});
 function prePrintAuto(){
  var v=dateField('noon.remain.pre_print_unpacked',null);if(isNum(v))return v;
  var u=dateField('noon.remain.unbag',null);if(!isNum(u)||!isNum(dateField('noon.remain.unwave_units',null)))return null;
