@@ -2367,6 +2367,35 @@ function remNote(p){
  if(why)return remModeT('pre')+' · '+why+' → -';
  return remModeT('pre')+biText('：当前 ',': now ')+formatInt(r.cur)+biText(' + 预计新进 ',' + incoming ')+formatInt(r.inc)+biText(' = 预测 ',' = ')+formatInt(r.pred)+biText('（新进 = G ','（incoming = G ')+formatInt(r.G)+'×'+r.k+biText(' − 已进 ',' − received ')+formatInt(r.tot)+'）';
 }
+/* ---- Split remaining Units (WMS right-side Units for existing pool + pre-12:00 expected new orders x 7d J/I) ---- */
+function ji7dHist(){
+ var m={},raw=data||{},bd=raw.byDate&&typeof raw.byDate==='object'?raw.byDate:{};
+ function add(d,I,J){I=+I;J=+J;if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||!(d<selDate)||m[d]!=null)return;if(isNum(I)&&isNum(J)&&I>0&&J>0)m[d]=J/I}
+ Object.keys(bd).forEach(function(d){var r=bd[d]&&bd[d].day_report;if(r&&typeof r==='object'&&belongs('day_report',r,d,true))add(d,r.I,r.J)});
+ var tr=raw.day_report;if(tr&&typeof tr==='object'){var td=tr.date||(tr.asof?cachedTimestampDate(tr.asof):'');if(td)add(td,tr.I,tr.J)}
+ var ds=Object.keys(m).sort().reverse().slice(0,7).sort(),t=0;ds.forEach(function(d){t+=m[d]});
+ if(ds.length)return {dates:ds,avg:Math.round(t/ds.length*1000)/1000,src:'hist'};
+ var sv=numberOrNull(dateField('noon.ji_7d',null));
+ if(isNum(sv)&&sv>0)return {dates:[],avg:sv,src:'snap'};
+ return {dates:[],avg:1.25,src:'fallback'};
+}
+function remUnitsCur(p){
+ if(p==='ship')return null;
+ var R=dateField('noon.remain',{});
+ function sumU(a){var t=0;for(var i=0;i<a.length;i++){if(!isNum(R[a[i]]))return null;t+=R[a[i]]}return t}
+ return p==='pick'?sumU(['unwave_units','unpick_units']):sumU(['unwave_units','unpick_units','unseed_units','uncheck_units']);
+}
+function remUnitsInfo(p){
+ var o={p:p,mode:pickMode(),cur:remUnitsCur(p),incOrd:null,ji:null,incUnits:null,pred:null,v:null,G:null,k:null,tot:null,hasUnits:false};
+ o.hasUnits=isNum(o.cur);
+ if(!o.hasUnits)return o;
+ if(o.mode==='post'){o.incOrd=0;o.incUnits=0;o.v=o.cur;return o}
+ var gk=dayGk();o.G=gk.G;o.k=gk.k;o.tot=numberOrNull(dateField('noon.total_orders',null));
+ o.ji=ji7dHist().avg;
+ if(isNum(o.G)&&isNum(o.tot)){o.incOrd=Math.max(0,Math.round(o.G*o.k)-o.tot);o.incUnits=Math.round(o.incOrd*o.ji)}
+ if(isNum(o.cur)&&isNum(o.incUnits))o.pred=o.cur+o.incUnits;
+ o.v=o.pred;return o;
+}
 /* t98: day-shift pieces per order (件/单比). auto = mean of the latest <=3 real day-shift P/M strictly before selDate (byDate day_report, top-level day_report, data.day_ppo_hist) */
 function ppoHist(){
  var m={},raw=data||{},bd=raw.byDate&&typeof raw.byDate==='object'?raw.byDate:{},h=raw.day_ppo_hist&&typeof raw.day_ppo_hist==='object'?raw.day_ppo_hist:{};
@@ -2805,7 +2834,7 @@ function computeRiskMetrics(){
   /* n = OB + IB + INV : EVERY risk / ETA / surplus-deficit number uses this total.  null OB or null remaining => pending ("待拉数") */
   var ob=effectiveValue('noon.people.'+p),ib=numberOrZero(effectiveValue('noon.ib.'+p)),inv=numberOrZero(effectiveValue('noon.inv.'+p)),n=isNum(ob)?ob+ib+inv:null;
   var ppo=p==='ship'?null:ppoDeptEff(p);/* T-133: each dept's own 单多比例 */
-  var rem=effectiveValue('noon.remain.'+p),uph=effectiveValue('noon.uph.'+p),tgt=hmToMinutes(effectiveValue('noon.target.'+p)),parts=null,need=null,ppPost=false,pcs=null,usePcs=p!=='ship';
+  var rem=effectiveValue('noon.remain.'+p),uph=effectiveValue('noon.uph.'+p),tgt=hmToMinutes(effectiveValue('noon.target.'+p)),parts=null,need=null,ppPost=false,pcs=null,usePcs=p!=='ship',uInfo=null,unitsMode=false;
   var T;
   /* t98 units: Picking/Packing UPH = pieces/h -> T = remaining orders x pcs/order / (n x UPH); Shipping UPH = parcels/h (1 parcel = 1 order) -> T = remaining orders / (n x UPH).
      Picking 12:00 后: unwaved orders x pcs/order / 180 pcs/h + waved Single/Top/Mix orders / measured orders/h (no ratio). pcs/order missing while needed => pending. */
@@ -2822,16 +2851,25 @@ function computeRiskMetrics(){
    if(!anyQ||rem==null){rem=null;need=null;pureNeed=null}else{if(need!=null)need+=gapH;uph=(need!=null&&need>0)?rem/need:uph}/* uph here = effective orders/h, informational only */
    T=(rem==null||n==null)?null:(rem<=0?0:((n>0&&need!=null)?need/n:null));
   }else{
+   var adjRem=isAdj('noon.remain.'+p);uInfo=usePcs?remUnitsInfo(p):null;unitsMode=!!(usePcs&&!adjRem&&uInfo&&uInfo.hasUnits);
    var w=rem;
-   if(usePcs){pcs=isNum(rem)?(rem<=0?0:multiplyOrNull(rem,ppo)):null;w=pcs;if(isNum(rem)&&rem>0&&ppo==null)ppPost=true}
-   T=(rem==null||n==null)?null:(rem<=0?0:((n>0&&uph>0&&w!=null)?w/n/uph:null));
+   if(usePcs){
+    if(unitsMode){
+     pcs=uInfo.v;w=pcs;
+     if(pcs==null)ppPost=true;
+    }else{
+     pcs=isNum(rem)?(rem<=0?0:multiplyOrNull(rem,ppo)):null;w=pcs;
+     if(isNum(rem)&&rem>0&&ppo==null)ppPost=true;
+    }
+   }
+   T=(w==null||n==null)?null:(w<=0?0:((n>0&&uph>0)?w/n/uph:null));
   }
-  var pp=(n==null||rem==null||ppPost);
+  var pp=(n==null||(unitsMode?pcs==null:rem==null)||ppPost);
   var fin=T==null?null:now+T*60,delta=fin==null||tgt==null?null:(tgt-fin)/60,S=delta==null?null:n*delta;
   if(delta!=null)delta=Math.round(delta*100)/100;if(S!=null)S=Math.round(S*100)/100;
   if(pp)pend=true;else if(S==null)force=true;else sum+=S;
   if(isNum(ob)){anyOB=true;tOB+=ob}tIB+=ib;tINV+=inv;
-  pos[p]={ob:ob,ib:ib,inv:inv,n:n,rem:rem,uph:uph,tgt:tgt,T:T,fin:fin,delta:delta,S:S,parts:parts,need:need,pend:pp,pureNeed:(p==='pick'&&mode==='post')?pureNeed:null,gapH:(p==='pick'&&mode==='post')?gapH:null,pickLists:(p==='pick'&&mode==='post'&&isNum(plN))?plN:null,pickGapMin:(p==='pick'&&mode==='post'&&isNum(pgN))?pgN:null,pcs:pcs,ppo:ppo,mode:mode,ri:remInfo(p),adj:isAdj('noon.remain.'+p)};
+  pos[p]={ob:ob,ib:ib,inv:inv,n:n,rem:rem,uph:uph,tgt:tgt,T:T,fin:fin,delta:delta,S:S,parts:parts,need:need,pend:pp,pureNeed:(p==='pick'&&mode==='post')?pureNeed:null,gapH:(p==='pick'&&mode==='post')?gapH:null,pickLists:(p==='pick'&&mode==='post'&&isNum(plN))?plN:null,pickGapMin:(p==='pick'&&mode==='post'&&isNum(pgN))?pgN:null,pcs:pcs,ppo:ppo,mode:mode,ri:remInfo(p),ui:uInfo,unitsMode:unitsMode,adj:isAdj('noon.remain.'+p)};
  });
  var M=anyOB?tOB+tIB+tINV:null,H=Math.max(0,(900-now)/60),R=effectiveValue('noon.eff'),K=multiplyOrNull(multiplyOrNull(M,H),R);
  var r={mode:mode,ppo:ppoDeptEff('pick'),now:now,pos:pos,sum:Math.round(sum*100)/100,force:force,pend:pend,na:force||pend,M:M,OB:anyOB?tOB:null,IB:tIB,INV:tINV,SUP:tIB+tINV,H:H,R:R,K:K,B:effectiveValue('noon.remain.pack'),C:effectiveValue('noon.remain.ship')};
@@ -2863,9 +2901,16 @@ function noonAuto(){
 function LEAD_END(){return biText('具体转岗时间与人手由Lead决定。','The Lead decides who moves and when.')}
 function remLine(x,p){
  /* results only: orders (pieces); the per-wave rates stay on the dept page */
- var ri=x.ri,s=remModeT(x.mode)+biText('：',': ')+formatInt(x.rem)+biText(' 单',' orders');
+ var ri=x.ri,ui=x.ui,s=remModeT(x.mode)+biText('：',': ')+formatInt(x.rem)+biText(' 单',' orders');
  if(x.parts)return s;
- if(p!=='ship')s+=biText('（'+formatInt(x.pcs)+' 件）',' ('+formatInt(x.pcs)+' pcs)');
+ if(p!=='ship'){
+  if(x.unitsMode&&!x.adj&&ui){
+   if(x.mode==='pre'&&isNum(ui.pred))s+=biText('（'+formatInt(x.pcs)+' 件：存量实件 '+formatInt(ui.cur)+' + 预计新增 '+formatInt(ui.incUnits)+'）',' ('+formatInt(x.pcs)+' pcs: live units '+formatInt(ui.cur)+' + incoming '+formatInt(ui.incUnits)+')');
+   else s+=biText('（'+formatInt(x.pcs)+' 件 · WMS 实件）',' ('+formatInt(x.pcs)+' pcs · WMS live units)');
+   return s;
+  }
+  s+=biText('（'+formatInt(x.pcs)+' 件）',' ('+formatInt(x.pcs)+' pcs)');
+ }
  if(x.adj)s+=biText('（Lead 调整；自动 '+formatInt(ri.v)+' 单）',' (set by Lead; auto '+formatInt(ri.v)+')');
  else if(x.mode==='pre'&&isNum(ri.pred))s+=biText('（当前 '+formatInt(ri.cur)+' + 预计新进 '+formatInt(ri.inc)+'）',' (now '+formatInt(ri.cur)+' + incoming '+formatInt(ri.inc)+')');
  return s;
@@ -3297,8 +3342,22 @@ function renderRiskDept(p,c){
 }
 function remWork(x,p){
  /* t98: workload basis line under the remaining-orders input (read-only; T-133: each dept adjusts its own 单多比例 on its page) */
- var t=p==='ship'?biText('工作量 = '+formatInt(x.rem)+' 单 = '+formatInt(x.rem)+' 包裹（1 包裹 = 1 单）÷ '+formatInt(x.uph)+' 包裹/h','Workload = '+formatInt(x.rem)+' orders = parcels ÷ '+formatInt(x.uph)+' parcels/h')
-  :biText('剩余件数 = '+formatInt(x.rem)+' 单 × 件/单比 '+format3(x.ppo)+' = '+formatInt(x.pcs)+' 件 ÷ '+formatInt(x.uph)+' 件/h','Pieces = '+formatInt(x.rem)+' × '+format3(x.ppo)+' = '+formatInt(x.pcs)+' pcs ÷ '+formatInt(x.uph)+' pcs/h')+(x.ppo==null?biText('（缺件/单比 → 待定）',' (pcs/order missing → pending)'):'')+biText(' · 本岗单多比例在下方调整',' · adjust this dept\'s ratio below');
+ var t;
+ if(p==='ship'){
+  t=biText('工作量 = '+formatInt(x.rem)+' 单 = '+formatInt(x.rem)+' 包裹（1 包裹 = 1 单）÷ '+formatInt(x.uph)+' 包裹/h','Workload = '+formatInt(x.rem)+' orders = parcels ÷ '+formatInt(x.uph)+' parcels/h');
+ }else if(x.unitsMode&&!x.adj&&x.ui){
+  var ui=x.ui,pp=p==='pack'?numberOrZero(effectiveValue('noon.prePrint')):0;
+  var ppNote=pp>0?biText(' · 注：提前打单未打包 '+formatInt(pp)+' 单未并入件数',' · Note: '+formatInt(pp)+' pre-printed orders not added to pcs'):'';
+  if(x.mode==='pre'){
+   t=isNum(ui.pred)
+    ?biText('剩余件数 = WMS存量实件 '+formatInt(ui.cur)+' + 预计新增 '+formatInt(ui.incOrd)+' 单 × 7日均J/I '+format3(ui.ji)+'（'+formatInt(ui.incUnits)+' 件）= '+formatInt(x.pcs)+' 件 ÷ '+formatInt(x.uph)+' 件/h','Pieces = WMS live units '+formatInt(ui.cur)+' + incoming '+formatInt(ui.incOrd)+' × 7d J/I '+format3(ui.ji)+' ('+formatInt(ui.incUnits)+' pcs) = '+formatInt(x.pcs)+' pcs ÷ '+formatInt(x.uph)+' pcs/h')+ppNote
+    :biText('剩余件数 = WMS存量实件 '+formatInt(ui.cur)+' + 预计新增（缺开班 G 或今日累计进单 → 待定）','Pieces = WMS live units '+formatInt(ui.cur)+' + incoming (opening G or orders-so-far missing → pending)')+ppNote;
+  }else{
+   t=biText('剩余件数 = WMS存量实件 '+formatInt(x.pcs)+' 件（12:00 后无新增预测，不乘固定系数）÷ '+formatInt(x.uph)+' 件/h','Pieces = WMS live units '+formatInt(x.pcs)+' pcs (after 12:00: no incoming forecast, no fixed ratio) ÷ '+formatInt(x.uph)+' pcs/h')+ppNote;
+  }
+ }else{
+  t=biText('剩余件数 = '+formatInt(x.rem)+' 单 × 件/单比 '+format3(x.ppo)+' = '+formatInt(x.pcs)+' 件 ÷ '+formatInt(x.uph)+' 件/h','Pieces = '+formatInt(x.rem)+' × '+format3(x.ppo)+' = '+formatInt(x.pcs)+' pcs ÷ '+formatInt(x.uph)+' pcs/h')+(x.ppo==null?biText('（缺件/单比 → 待定）',' (pcs/order missing → pending)'):'')+biText(' · 本岗单多比例在下方调整',' · adjust this dept\'s ratio below');
+ }
  return '<div class="hint" style="margin-top:4px">'+escapeHtml(t)+'</div>';
 }
 function pickModeUi(x){
@@ -3578,7 +3637,7 @@ var SPEC={
  night_report:{n:['N','pieces','hours','due','present']},
  open:{n:OPEN_N,tm:OPEN_TM},
  open_night:{n:['due','present','avg_uph','absent.Lyneer','absent.WFE','absent.GS','absent.Central','absent.EMEC']},
- noon:{n:['present_all','day_eff','support.ib.pick','support.ib.pack','support.ib.ship','support.inv.pick','support.inv.pack','support.inv.ship','people.pick','people.pack','people.ship','remain.unwave','remain.unpick','remain.unseed','remain.uncheck','remain.unbag','remain.pre_print_unpacked','remain.single','remain.top','remain.mix','total_orders','pick_uph_live.single','pick_uph_live.mix','pick_uph_live.hot','pick_uph','pack_uph','ship_uph'],tm:['now','targets.pick','targets.pack','targets.ship']}
+ noon:{n:['present_all','day_eff','support.ib.pick','support.ib.pack','support.ib.ship','support.inv.pick','support.inv.pack','support.inv.ship','people.pick','people.pack','people.ship','remain.unwave','remain.unpick','remain.unseed','remain.uncheck','remain.unbag','remain.unwave_units','remain.unpick_units','remain.unseed_units','remain.uncheck_units','remain.pre_print_unpacked','ji_7d','remain.single','remain.top','remain.mix','total_orders','pick_uph_live.single','pick_uph_live.mix','pick_uph_live.hot','pick_uph','pack_uph','ship_uph'],tm:['now','targets.pick','targets.pack','targets.ship']}
 };
 function getPath(o,p){var a=p.split('.');for(var i=0;i<a.length;i++){if(o==null||typeof o!=='object')return undefined;o=o[a[i]]}return o}
 function upgradeImport(j,warns){
