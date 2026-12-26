@@ -2395,14 +2395,14 @@ function remUnitsCur(p){
  return p==='pick'?sumU(['unwave_units','unpick_units']):sumU(['unwave_units','unpick_units','unseed_units','uncheck_units']);
 }
 function remUnitsInfo(p){
- var o={p:p,mode:pickMode(),cur:remUnitsCur(p),incOrd:null,ji:null,incUnits:null,pred:null,v:null,G:null,k:null,tot:null,hasUnits:false};
+ var o={p:p,mode:pickMode(),cur:remUnitsCur(p),pre:p==='pack'?numberOrZero(effectiveValue('noon.prePrint')):0,incOrd:null,ji:null,incUnits:null,pred:null,v:null,G:null,k:null,tot:null,hasUnits:false};
  o.hasUnits=isNum(o.cur);
  if(!o.hasUnits)return o;
- if(o.mode==='post'){o.incOrd=0;o.incUnits=0;o.v=o.cur;return o}
+ if(o.mode==='post'){o.incOrd=0;o.incUnits=0;o.v=o.cur+o.pre;return o}
  var gk=dayGk();o.G=gk.G;o.k=gk.k;o.tot=numberOrNull(dateField('noon.total_orders',null));
  o.ji=ji7dHist().avg;
  if(isNum(o.G)&&isNum(o.tot)){o.incOrd=Math.max(0,Math.round(o.G*o.k)-o.tot);o.incUnits=Math.round(o.incOrd*o.ji)}
- if(isNum(o.cur)&&isNum(o.incUnits))o.pred=o.cur+o.incUnits;
+ if(isNum(o.cur)&&isNum(o.incUnits))o.pred=o.cur+o.pre+o.incUnits;/* pre-printed goods are mostly single-item: 1 order = 1 pc */
  o.v=o.pred;return o;
 }
 /* t98: day-shift pieces per order (件/单比). auto = mean of the latest <=3 real day-shift P/M strictly before selDate (byDate day_report, top-level day_report, data.day_ppo_hist) */
@@ -2480,7 +2480,14 @@ function ppoDeptNote(p){var lg=ppoLegacy();if(lg!=null&&!ppoDeptReset(p)&&!activ
  registerField('noon.ppo.'+p,{t:'num',l:[PN[p]+' 单多比例（件/单）',PN[p]+' pcs/order ratio'],min:0.5,max:3,step:0.01,dec:3,note:function(){return ppoDeptNote(p)},auto:function(){return ppoDeptAuto(p)}});
 });
 function ppoDeptEff(p){var v=effectiveValue('noon.ppo.'+p);return isNum(v)&&v>0?v:null}
-registerField('noon.prePrint',{t:'num',l:['爆品提前打单未打包（加到Packing）','Pre-printed, unpacked (adds to Packing)'],min:0,max:50000,step:10,auto:function(){return numberOrNull(dateField('noon.remain.pre_print_unpacked',null))}});
+registerField('noon.prePrint',{t:'num',l:['爆品提前打单未打包（加到Packing）','Pre-printed, unpacked (adds to Packing)'],min:0,max:50000,step:10,note:function(){var u=dateField('noon.remain.unbag',null);return isNum(u)?biText('自动 = Not Containerized '+formatInt(u)+' − 正常等待量 '+formatInt(effectiveValue('noon.unbagBase'))+'，低于正常量按 0','Auto = Not Containerized '+formatInt(u)+' − normal queue '+formatInt(effectiveValue('noon.unbagBase'))+', min 0'):''},auto:prePrintAuto});
+/* Kevin 2026-12-26: labels printed ahead leave Not Pack and wait in Not Containerized, but still need packing. Above the normal queue (300-400) they are pre-printed, unpacked. Only for snapshots with live units, so older reports do not change. */
+registerField('noon.unbagBase',{t:'num',l:['Not Containerized 正常等待量','Normal Not Containerized queue'],min:0,max:5000,step:50,chips:[{t:'300',v:300},{t:'350',v:350},{t:'400',v:400}],auto:function(){return 350}});
+function prePrintAuto(){
+ var v=dateField('noon.remain.pre_print_unpacked',null);if(isNum(v))return v;
+ var u=dateField('noon.remain.unbag',null);if(!isNum(u)||!isNum(dateField('noon.remain.unwave_units',null)))return null;
+ return Math.max(0,u-numberOrZero(effectiveValue('noon.unbagBase')));
+}
 registerField('noon.assess',{t:'text',l:['综合评估（可改一句）','Assessment (editable)'],auto:function(){return noonAuto().assess}});
 registerField('noon.advice',{t:'text',l:['运营建议（可改一句）','Advice (editable)'],auto:function(){return noonAuto().advice}});
 registerField('cfg.lowMin',{t:'num',l:['低风险阈值：合计 ≥ 此值（工时）','Low risk if total ≥ (h)'],min:-200,max:200,step:1,auto:function(){return 0}});
@@ -3033,7 +3040,7 @@ var GROUPS=[
  {id:'people',views:['noon','overview'],t:['人数：OB + IB 支援 + INV 支援','Headcount: OB + IB + INV support'],swap:true,custom:'people',keys:peopleKeys},
  {id:'uph',views:['noon'],blk:'uph',t:['效率基准（UPH）','Efficiency (UPH)'],custom:'uph',keys:function(){return ['noon.uph.pick','noon.uph.pack','noon.uph.ship','noon.eff']}},
  {id:'tgt',views:['noon'],blk:'tgt',t:['目标结束时间','Target end time'],custom:'tgt',keys:function(){return ['noon.target.pick','noon.target.pack','noon.target.ship','noon.now']}},
- {id:'remain',views:['noon'],t:['单量（剩余）','Remaining orders'],keys:function(){return ['noon.remain.pick','noon.remain.pack','noon.remain.ship','noon.prePrint','noon.ppo.pick','noon.ppo.pack','noon.pickMode'].concat(pkKeys())}},
+ {id:'remain',views:['noon'],t:['单量（剩余）','Remaining orders'],keys:function(){return ['noon.remain.pick','noon.remain.pack','noon.remain.ship','noon.prePrint','noon.unbagBase','noon.ppo.pick','noon.ppo.pack','noon.pickMode'].concat(pkKeys())}},
  {id:'noonText',views:['noon'],t:['综合评估 / 运营建议','Assessment / advice'],keys:function(){return ['noon.assess','noon.advice']}},
  {id:'risk',views:['noon','overview'],t:['风险阈值（合计工时）','Risk thresholds (total hours)'],keys:function(){return ['cfg.lowMin','cfg.midMin']},hint:function(){return biText('当前：合计 ≥ '+effectiveValue('cfg.lowMin')+'h 低风险 ／ '+effectiveValue('cfg.midMin')+'h ~ '+effectiveValue('cfg.lowMin')+'h 中风险 ／ < '+effectiveValue('cfg.midMin')+'h 高风险','Now: total ≥ '+effectiveValue('cfg.lowMin')+'h Low / '+effectiveValue('cfg.midMin')+'h~'+effectiveValue('cfg.lowMin')+'h Medium / < '+effectiveValue('cfg.midMin')+'h High')}},
  {id:'swapG',views:[],t:['跨部门调岗','Cross-dept move'],custom:'swapOnly',keys:function(){return []}},
@@ -3310,7 +3317,7 @@ function renderOpening(){
  return h;
 }
 function deptRiskLevel(x){return x.pend?'pend':x.S==null?'high':(x.S>=0?'low':(x.S>=-8?'mid':'high'))}
-function deptKeys(p){return ['noon.people.'+p,'noon.ib.'+p,'noon.inv.'+p,'noon.uph.'+p,'noon.target.'+p,'noon.remain.'+p].concat(p==='ship'?[]:['noon.ppo.'+p],p==='pack'?['noon.prePrint']:[],p==='pick'?['noon.pickMode'].concat(pkKeys()):[])}
+function deptKeys(p){return ['noon.people.'+p,'noon.ib.'+p,'noon.inv.'+p,'noon.uph.'+p,'noon.target.'+p,'noon.remain.'+p].concat(p==='ship'?[]:['noon.ppo.'+p],p==='pack'?['noon.prePrint','noon.unbagBase']:[],p==='pick'?['noon.pickMode'].concat(pkKeys()):[])}
 function sumKeys(){return ['noon.eff','noon.ppo.pick','noon.ppo.pack','noon.now','cfg.lowMin','cfg.midMin','noon.assess','noon.advice']}
 function riskSubTabs(c){
  var h='<div class="rpt-dsub" role="tablist" aria-label="'+biText('风险评估子页','Risk sub-pages')+'">';
@@ -3356,7 +3363,7 @@ function renderRiskDept(p,c){
   +'<section class="rpt-blk ppl"><div class="rpt-bh"><span class="rpt-bt">'+biText('人数：OB + IB 支援 + INV 支援','Headcount: OB + IB + INV')+'</span></div>'
   +peopleCtl(p,c)+'</section>'
   +((p==='pick'&&x.parts)?'<section class="rpt-blk ppl"><div class="rpt-bh"><span class="rpt-bt">'+biText('本岗剩余工作量（12:00 后）','Remaining workload (after 12:00)')+'</span></div>'+pickModeUi(x)+'</section>'
-   :'<section class="rpt-blk ppl"><div class="rpt-bh"><span class="rpt-bt">'+biText('本岗剩余单量 · ','Remaining · ')+remModeT(x.mode)+'</span></div>'+item('noon.remain.'+p)+(p==='pack'?item('noon.prePrint'):'')+remWork(x,p)+'</section>');
+   :'<section class="rpt-blk ppl"><div class="rpt-bh"><span class="rpt-bt">'+biText('本岗剩余单量 · ','Remaining · ')+remModeT(x.mode)+'</span></div>'+item('noon.remain.'+p)+(p==='pack'?item('noon.prePrint')+item('noon.unbagBase'):'')+remWork(x,p)+'</section>');
  /* Low-frequency daily coefficients collapsed by default */
  h+='<details class="rpt-g" data-g="deptCoeff_'+p+'"'+(gopen['deptCoeff_'+p]?' open':'')+'><summary>⚙ '+biText('系数设置（每日低频）','Coefficients (daily)')+'</summary><div class="rpt-gb">'
   +(p==='pick'&&!x.parts?pickModeUi(x):'')
@@ -3373,13 +3380,13 @@ function remWork(x,p){
   t=biText('工作量 = '+formatInt(x.rem)+' 单 = '+formatInt(x.rem)+' 包裹（1 包裹 = 1 单）÷ '+formatInt(x.uph)+' 包裹/h','Workload = '+formatInt(x.rem)+' orders = parcels ÷ '+formatInt(x.uph)+' parcels/h');
  }else if(x.unitsMode&&!x.adj&&x.ui){
   var ui=x.ui,pp=p==='pack'?numberOrZero(effectiveValue('noon.prePrint')):0;
-  var ppNote=pp>0?biText(' · 注：提前打单未打包 '+formatInt(pp)+' 单未并入件数',' · Note: '+formatInt(pp)+' pre-printed orders not added to pcs'):'';
+  var ppNote=pp>0?biText(' · 已含提前打单未打包 '+formatInt(pp)+' 件（1 单按 1 件）',' · includes '+formatInt(pp)+' pre-printed, unpacked (1 order = 1 pc)'):'';
   if(x.mode==='pre'){
    t=isNum(ui.pred)
-    ?biText('剩余件数 = WMS存量实件 '+formatInt(ui.cur)+' + 预计新增 '+formatInt(ui.incOrd)+' 单 × 7日均J/I '+format3(ui.ji)+'（'+formatInt(ui.incUnits)+' 件）= '+formatInt(x.pcs)+' 件 ÷ '+formatInt(x.uph)+' 件/h','Pieces = WMS live units '+formatInt(ui.cur)+' + incoming '+formatInt(ui.incOrd)+' × 7d J/I '+format3(ui.ji)+' ('+formatInt(ui.incUnits)+' pcs) = '+formatInt(x.pcs)+' pcs ÷ '+formatInt(x.uph)+' pcs/h')+ppNote
+    ?biText('剩余件数 = WMS存量实件 '+formatInt(ui.cur)+(pp>0?' + 提前打单 '+formatInt(pp):'')+' + 预计新增 '+formatInt(ui.incOrd)+' 单 × 7日均J/I '+format3(ui.ji)+'（'+formatInt(ui.incUnits)+' 件）= '+formatInt(x.pcs)+' 件 ÷ '+formatInt(x.uph)+' 件/h','Pieces = WMS live units '+formatInt(ui.cur)+(pp>0?' + pre-printed '+formatInt(pp):'')+' + incoming '+formatInt(ui.incOrd)+' × 7d J/I '+format3(ui.ji)+' ('+formatInt(ui.incUnits)+' pcs) = '+formatInt(x.pcs)+' pcs ÷ '+formatInt(x.uph)+' pcs/h')+ppNote
     :biText('剩余件数 = WMS存量实件 '+formatInt(ui.cur)+' + 预计新增（缺开班 G 或今日累计进单 → 待定）','Pieces = WMS live units '+formatInt(ui.cur)+' + incoming (opening G or orders-so-far missing → pending)')+ppNote;
   }else{
-   t=biText('剩余件数 = WMS存量实件 '+formatInt(x.pcs)+' 件（12:00 后无新增预测，不乘固定系数）÷ '+formatInt(x.uph)+' 件/h','Pieces = WMS live units '+formatInt(x.pcs)+' pcs (after 12:00: no incoming forecast, no fixed ratio) ÷ '+formatInt(x.uph)+' pcs/h')+ppNote;
+   t=biText('剩余件数 = WMS存量实件 '+formatInt(ui.cur)+(pp>0?' + 提前打单 '+formatInt(pp)+' = '+formatInt(x.pcs):'')+' 件（12:00 后无新增预测，不乘固定系数）÷ '+formatInt(x.uph)+' 件/h','Pieces = WMS live units '+formatInt(ui.cur)+(pp>0?' + pre-printed '+formatInt(pp)+' = '+formatInt(x.pcs):'')+' pcs (after 12:00: no incoming forecast, no fixed ratio) ÷ '+formatInt(x.uph)+' pcs/h')+ppNote;
   }
  }else{
   t=biText('剩余件数 = '+formatInt(x.rem)+' 单 × 件/单比 '+format3(x.ppo)+' = '+formatInt(x.pcs)+' 件 ÷ '+formatInt(x.uph)+' 件/h','Pieces = '+formatInt(x.rem)+' × '+format3(x.ppo)+' = '+formatInt(x.pcs)+' pcs ÷ '+formatInt(x.uph)+' pcs/h')+(x.ppo==null?biText('（缺件/单比 → 待定）',' (pcs/order missing → pending)'):'')+biText(' · 本岗单多比例在下方调整',' · adjust this dept\'s ratio below');
