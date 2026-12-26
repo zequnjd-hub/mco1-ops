@@ -361,9 +361,10 @@ details.rpt-pv>summary{cursor:pointer;font-weight:700;font-size:13px;color:var(-
 .rpt-seg2 button.on{background:var(--prl);border-color:var(--pr);color:var(--prd)}
 .rpt-tg{min-height:44px;border-radius:999px;border:1px solid var(--bd);background:#fff;padding:0 16px;font-weight:700;cursor:pointer}
 .rpt-tg.on{background:var(--grl);border-color:#9fd8b3;color:var(--gr)}
-.xf-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}.xf-row>span{flex:0 0 76px;font-size:12px;font-weight:700;color:var(--mu)}.xf-row .rpt-chip{min-height:44px}
-.xf-list{margin-top:8px;border-top:1px solid var(--bd)}.xf-r{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--bd)}.xf-r.done{opacity:.68}.xf-t small{display:block;color:var(--mu);font-size:12px}.xf-n{color:var(--pr)}.xf-c{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.xf-in{min-height:40px;border:1px solid var(--bd);border-radius:8px;padding:0 6px;font:inherit;font-size:14px;width:auto}
-.xf-hc{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.xf-hc>div{border:1px solid var(--bd);border-radius:10px;padding:8px 10px}.xf-hc span,.xf-hc small{display:block;font-size:12px;color:var(--mu)}.xf-hc b{font-size:22px}@media(max-width:600px){.xf-hc{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#xferCard,#deptHours{min-width:0;max-width:100%;overflow:hidden}#rptMain,.rpt-main,.rpt-wrap>*{min-width:0}.xg,.xg-h{display:grid;grid-template-columns:minmax(0,1fr) 64px 92px 64px;gap:8px;align-items:center;max-width:520px}@media(max-width:420px){.xg,.xg-h{grid-template-columns:minmax(0,1fr) 56px 78px 56px;gap:6px}.xf-hc{gap:5px!important}.xf-hc span{font-size:11px!important}}.xg{padding:6px 0 6px 12px;border-left:5px solid var(--c);margin:8px 0}.xg-h{font-size:12px;color:var(--mu);text-align:center;padding-left:17px;margin-top:10px}.xg-n{font-size:17px;color:var(--c)}
+.xg-b{height:52px;border:1px solid var(--bd);border-radius:12px;background:var(--card);color:var(--tx);font:700 26px/1 inherit;font-size:26px;cursor:pointer;touch-action:manipulation}.xg-b:active{background:var(--c);color:#fff}.xg-v{text-align:center;font-size:15px;color:var(--mu)}.xg-v b{font-size:24px}.xg-v.in{color:var(--gr)}.xg-v.out{color:var(--rd)}.xg-s{font-size:12px;font-weight:700;color:var(--mu);margin:14px 0 2px}
+.xf-list{margin-top:10px;border-top:1px solid var(--bd)}.xf-r{border-bottom:1px solid var(--bd)}.xf-r summary{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:12px;align-items:center;min-height:44px;cursor:pointer;list-style:none}.xf-r summary::-webkit-details-marker{display:none}.xf-r i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}.xf-r.done{color:var(--mu)}.xf-tm{font-variant-numeric:tabular-nums}.xf-c{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:0 0 10px}.xf-in{min-height:44px;border:1px solid var(--bd);border-radius:8px;padding:0 6px;font:inherit;width:auto}
+.xf-hc{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.xf-hc button{border:2px solid var(--bd);border-radius:12px;padding:8px 4px;background:var(--card);color:var(--tx);font:inherit;cursor:pointer}.xf-hc button.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 9%,var(--card))}.xf-hc span,.xf-hc small{display:block;font-size:12px;color:var(--mu)}.xf-hc span{color:var(--c);font-weight:700}.xf-hc b{font-size:24px}
 .rpt-swap{border:1px dashed var(--pr);border-radius:10px;padding:10px;margin-top:10px;background:var(--prl)}
 .rpt-swap .rw{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0}
 .rpt-swap .rw b{min-width:44px;font-size:12px;color:var(--mu)}
@@ -3155,30 +3156,33 @@ function supSummary(c){
  return '<div class="rpt-sup"><div class="s1"><b>'+biText('共来支援 '+c.SUP+' 人','Support total '+c.SUP)+'</b> <span>'+biText('（IB '+c.IB+' 人 / INV '+c.INV+' 人）','(IB '+c.IB+' / INV '+c.INV+')')+'</span></div>'
   +'<div class="s2">'+biText('现场总人数：OB '+formatInt(c.OB)+' + 支援 '+c.SUP+' = <b>合计 '+formatInt(c.M)+' 人</b>','On site: OB '+formatInt(c.OB)+' + support '+c.SUP+' = <b>'+formatInt(c.M)+' total</b>')+'</div></div>';
 }
-function xferBtn(f,t,lab){return '<button class="rpt-chip xf" data-act="xfAdd" data-f="'+f+'" data-p="'+t+'">'+escapeHtml(lab)+' <b>+1</b></button>'}
+var XC={pick:'#2563eb',pack:'#c2410c',ship:'#15803d',ws:'#0e7490',ib:'#7c3aed',inv:'#a16207'};
+function xferNet(p,q){var n=0;xferList().forEach(function(x){if(x.e)return;if(x.from===q&&x.to===p)n+=x.n;if(x.from===p&&x.to===q)n-=x.n});return n}
+/* one line per dept: − sends 1 there, + brings 1 here, the middle says how many are over right now */
+function xferGrid(p){
+ var row=function(q){var n=xferNet(p,q);
+  return '<div class="xg" style="--c:'+XC[q]+'"><b class="xg-n">'+xn(q)+'</b><button class="xg-b" data-act="xfStep" data-p="'+p+'" data-q="'+q+'" data-d="-1" aria-label="'+biText('送 1 人去 ','Send 1 to ')+xn(q)+'">−</button>'
+   +'<span class="xg-v'+(n>0?' in':n<0?' out':'')+'">'+(n>0?biText('来了 ','in ')+'<b>'+n+'</b>'+biText(' 人',''):n<0?biText('去了 ','out ')+'<b>'+-n+'</b>'+biText(' 人',''):'0')+'</span>'
+   +'<button class="xg-b" data-act="xfStep" data-p="'+p+'" data-q="'+q+'" data-d="1" aria-label="'+biText('从 ','Bring 1 from ')+xn(q)+biText(' 来 1 人','')+'">+</button></div>'};
+ return '<div class="xg-h"><span></span><span>'+biText('− 送过去','− send')+'</span><span></span><span>'+biText('调过来 +','bring +')+'</span></div>'+HD.filter(function(q){return q!==p}).map(row).join('')+'<div class="xg-s">'+biText('外部支援','Outside support')+'</div>'+['ib','inv'].map(row).join('');
+}
+var xfOpen={};
 function xferRows(list){
- if(!list.length)return '<div class="hint">'+biText('今天还没有调度记录','No transfers yet')+'</div>';
- return '<div class="xf-list">'+list.map(function(x){
-  return '<div class="xf-r'+(x.e?' done':'')+'"><div class="xf-t"><b>'+escapeHtml(xn(x.from)+' → '+xn(x.to))+'</b> <b class="xf-n">'+x.n+biText(' 人',' ppl')+'</b><small>'+escapeHtml((x.by&&x.by!=='Lead'?x.by+' · ':'')+format1(xferHours(x))+biText(' 工时',' h')+(x.e?biText(' · 已调回',' · returned'):biText(' · 进行中',' · active')))+'</small></div>'
-   +'<div class="xf-c"><input type="time" class="xf-in" data-xk="'+x.k+'" data-xf="t" value="'+x.t+'" aria-label="'+biText('开始','start')+'"><span>–</span>'+(x.e?'<input type="time" class="xf-in" data-xk="'+x.k+'" data-xf="e" value="'+x.e+'" aria-label="'+biText('结束','end')+'">'
-    :(x.n>1?'<button class="rpt-btn" data-act="xfBack" data-k="'+x.k+'" data-n="1">'+biText('调回 1 人','Return 1')+'</button>':'')+'<button class="rpt-btn" data-act="xfBack" data-k="'+x.k+'">'+biText(x.n>1?'全部调回':'调回',x.n>1?'Return all':'Return')+'</button>')
-   +'<button class="rpt-btn" data-act="xfDel" data-k="'+x.k+'">'+biText('删除','Delete')+'</button></div></div>'}).join('')+'</div>';
+ if(!list.length)return '';
+ return '<div class="xf-list"><div class="xg-s">'+biText('调度记录','Transfers')+'</div>'+list.map(function(x){
+  return '<details class="xf-r'+(x.e?' done':'')+'" data-xo="'+x.k+'"'+(xfOpen[x.k]?' open':'')+'><summary><span class="xf-tm">'+x.t+(x.e?'–'+x.e:'')+'</span><span><i style="background:'+XC[x.from]+'"></i>'+xn(x.from)+' → <i style="background:'+XC[x.to]+'"></i>'+xn(x.to)+'</span><b>'+x.n+biText(' 人','')+'</b><small>'+(x.e?biText('已回','back'):format1(xferHours(x))+'h')+'</small></summary>'
+   +'<div class="xf-c"><input type="time" class="xf-in" data-xk="'+x.k+'" data-xf="t" value="'+x.t+'" aria-label="'+biText('开始','start')+'">'+(x.e?'<span>–</span><input type="time" class="xf-in" data-xk="'+x.k+'" data-xf="e" value="'+x.e+'" aria-label="'+biText('结束','end')+'">':'<button class="rpt-btn" data-act="xfBack" data-k="'+x.k+'">'+biText('全部调回','Return all')+'</button>')
+   +'<button class="rpt-btn" data-act="xfDel" data-k="'+x.k+'">'+biText('删除','Delete')+'</button></div></details>'}).join('')+'</div>';
 }
 function peopleCtl(p,c){
  var x=(c||computeRiskMetrics()).pos[p];
- return '<div class="rpt-pc"><div class="rpt-pch"><b>'+PN[p]+'</b><span class="rpt-eq">'+eqHtml(x)+'</span></div>'
-  +'<div class="xf-row"><span>'+biText('调入本岗','Move in')+'</span>'+XALL.filter(function(q){return q!==p}).map(function(q){return xferBtn(q,p,'← '+xn(q))}).join('')+'</div>'
-  +'<div class="xf-row"><span>'+biText('从本岗调出','Move out')+'</span>'+XALL.filter(function(q){return q!==p}).map(function(q){return xferBtn(p,q,'→ '+xn(q))}).join('')+'</div>'
-  +xferRows(xferList().filter(function(t){return t.from===p||t.to===p}))
-  +'<div class="hint">'+biText('点一下调 1 人，连点累加。基础人数只来自 OBP，点「一起更新」刷新。','One tap moves 1 person; keep tapping to add more. Base headcount comes from OBP only.')+'</div></div>';
+ return '<div class="rpt-pc"><div class="rpt-pch"><b>'+PN[p]+'</b><span class="rpt-eq">'+eqHtml(x)+'</span></div>'+xferGrid(p)+xferRows(xferList().filter(function(t){return t.from===p||t.to===p}))+'</div>';
 }
 function transferPanel(c){
- var from=XN[swp.from]?swp.from:'pick';
- return '<div class="rpt-pc"><div class="xf-hc">'+HD.map(function(p){var h=headcount(p);return '<div><span>'+xn(p)+'</span><b>'+formatInt(h.n)+'</b><small>'+escapeHtml(hcText(h))+(h.neg?' ⚠':'')+'</small></div>'}).join('')+'</div>'
+ var sel=HD.indexOf(swp.from)>=0?swp.from:'pick';
+ return '<div class="rpt-pc"><div class="xf-hc">'+HD.map(function(p){var h=headcount(p);return '<button class="'+(p===sel?'on':'')+'" style="--c:'+XC[p]+'" data-act="xfFrom" data-p="'+p+'" aria-pressed="'+(p===sel)+'"><span>'+xn(p)+'</span><b>'+formatInt(h.n)+'</b><small>'+(h.n!==h.obp?'OBP '+formatInt(h.obp):'&nbsp;')+(h.neg?' ⚠':'')+'</small></button>'}).join('')+'</div>'
   +(obpCount('ws')==null&&obpCount('ship')!=null?'<div class="hint">'+biText('这份数据还没拆分 Water Spider，人数暂时含在 Shipping 里','This snapshot still counts Water Spider inside Shipping')+'</div>':'')
-  +'<div class="xf-row"><span>'+biText('从','From')+'</span>'+XALL.map(function(q){return '<button class="rpt-chip'+(from===q?' on':'')+'" data-act="xfFrom" data-p="'+q+'">'+xn(q)+'</button>'}).join('')+'</div>'
-  +'<div class="xf-row"><span>'+biText('调到','To')+'</span>'+XALL.filter(function(q){return q!==from&&!((from==='ib'||from==='inv')&&(q==='ib'||q==='inv'))}).map(function(q){return xferBtn(from,q,'→ '+xn(q))}).join('')+'</div>'
-  +xferRows(xferList())+'</div>';
+  +xferGrid(sel)+xferRows(xferList())+'</div>';
 }
 function deptHoursCard(){
  var d=deptHours(),f=function(v){return isNum(v)?format1(v):'-'};
@@ -3194,6 +3198,14 @@ function xferAdd(f,t){
  if(last){k=last.k;v={from:f,to:t,n:last.n+1,t:last.t,e:null,c:last.c,u:now,by:last.by}}
  else{k='xfer.'+newId();v={from:f,to:t,n:1,t:nyTimeParts().hm,e:null,c:now,u:now,by:leadName()}}
  var lab='⇄ '+xn(f)+' → '+xn(t)+' '+v.n+biText(' 人',' ppl'),e=commit([{k:k,v:v}],lab);renderAll();if(e)showUndo(lab,e.id);
+}
+/* a step against the current direction first takes people back; within 2 minutes it just corrects the tap */
+function xferStep(p,q,d){
+ var f=d>0?q:p,t=d>0?p:q,now=Date.now(),x=xferList().filter(function(y){return !y.e&&y.from===t&&y.to===f}).pop();
+ if(!x){xferAdd(f,t);return}
+ if(isDateFrozen(selDate))return;
+ if(now-(x.u||x.c||0)>=120000){xferBack(x.k,1);return}
+ var lab=biText('减 1 人：','One less: ')+xn(x.from)+' → '+xn(x.to),e=commit([x.n>1?{k:x.k,v:{from:x.from,to:x.to,n:x.n-1,t:x.t,e:null,c:x.c,u:now,by:x.by}}:{k:x.k}],lab);renderAll();if(e)showUndo(lab,e.id);
 }
 function xferBack(k,n){
  var x=xferList().filter(function(y){return y.k===k})[0];if(!x||x.e)return;var hm=nyTimeParts().hm;if(selDate!==nyTimeParts().date||(hmToMinutes(hm)<hmToMinutes(x.t)))hm=selDate!==nyTimeParts().date?effectiveValue('day.offAt'):x.t;
@@ -3939,7 +3951,7 @@ $('#rptRoot').addEventListener('click',function(e){
   armed=false;clearTimeout(armT);resetKeys(allActiveKeys(),biText('已还原全部自动值','All values reset to auto'));renderAll();
  }
  else if(a==='xfFrom'){swp.from=b.dataset.p;renderAll()}
- else if(a==='xfAdd')xferAdd(b.dataset.f,b.dataset.p);
+ else if(a==='xfStep')xferStep(b.dataset.p,b.dataset.q,+b.dataset.d);
  else if(a==='xfBack')xferBack(k,+b.dataset.n||0);
  else if(a==='xfDel')xferDel(k);
  else if(a==='undo')undoEntry(b.dataset.id);
@@ -3976,7 +3988,7 @@ $('#rptRoot').addEventListener('change',function(e){
  setVal(k,v);renderAll();
 });
 $('#rptRoot').addEventListener('toggle',function(e){
- var t=e.target;if(t.id==='rptPv')pvOpen=t.open;
+ var t=e.target;if(t.id==='rptPv')pvOpen=t.open;else if(t.dataset&&t.dataset.xo)xfOpen[t.dataset.xo]=t.open;
  else if(t.dataset&&t.dataset.g)gopen[t.dataset.g]=t.open;
 },true);
 $('#rptJson').addEventListener('click',function(e){
