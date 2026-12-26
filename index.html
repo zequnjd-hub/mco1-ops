@@ -3187,7 +3187,7 @@ function xferCards(){
  var lock=isDateFrozen(selDate),f=lock?null:xfFrom;
  return '<div class="xc-q"><span>'+(f?'<b style="color:'+XC[f]+'">'+xn(f)+'</b> '+biText('→ 调去哪？','→ to where?'):lock?biText('班次已结束，人数已固定','Shift over, headcount fixed'):biText('先点谁出人，再点去哪','Tap who gives, then who gets'))+'</span>'+(movePairs().length&&!lock?'<button class="rpt-btn" data-act="mvReset">'+biText('全部重置','Reset all')+'</button>':'')+'</div><div class="xc-g">'+XALL.map(function(q){
   var ext=q==='ib'||q==='inv',h=ext?null:headcount(q),d=ext?0:(isNum(h.n)&&isNum(h.obp)?h.n-h.obp:0),on=f===q,off=f&&!on&&ext&&(f==='ib'||f==='inv'),lent=ext?xferList().reduce(function(t,x){return x.e?t:t+(x.from===q?x.n:x.to===q?-x.n:0)},0):0;
-  return '<button class="xc'+(on?' on':f?' to':'')+'" style="--c:'+XC[q]+'" data-act="xfCard" data-p="'+q+'"'+(off||lock?' disabled':'')+'><span>'+xn(q)+'</span><b>'+(ext?(lent>0?lent:lent<0?'−'+-lent:'–'):formatInt(h.n))+'</b><small>'+(ext?biText('支援','support'):d?(d>0?'+':'−')+Math.abs(d):'&nbsp;')+'</small></button>'}).join('')+'</div>';
+  return '<button class="xc'+(on?' on':f?' to':'')+'" style="--c:'+XC[q]+'" data-act="xfCard" data-p="'+q+'"'+(off||lock?' disabled':'')+'><span>'+xn(q)+'</span><b>'+(ext?(lent?Math.abs(lent):'–'):formatInt(h.n))+'</b><small>'+(ext?(lent<0?biText('借出','lent out'):biText('支援','support')):d?(d>0?'+':'−')+Math.abs(d):'&nbsp;')+'</small></button>'}).join('')+'</div>';
 }
 function xferNow(){
  var L=[];movePairs().forEach(function(m){var n=m.ev[m.ev.length-1][1];if(n)L.push(n>0?[m.a,m.b,n]:[m.b,m.a,-n])});
