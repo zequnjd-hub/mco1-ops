@@ -3680,7 +3680,7 @@ function renderRiskDept(p,c){
   +'<section class="rpt-blk ppl"><div class="rpt-bh"><span class="rpt-bt">'+biText('人数与调度','Headcount and transfers')+'</span></div>'
   +peopleCtl(p,c)+'</section>'
   +((p==='pick'&&x.parts)?'<section class="rpt-blk ppl"><div class="rpt-bh"><span class="rpt-bt">'+biText('本岗剩余工作量（12:00 后）','Remaining workload (after 12:00)')+'</span></div>'+pickModeUi(x)+'</section>'
-   :'<section class="rpt-blk ppl"><div class="rpt-bh"><span class="rpt-bt">'+biText('本岗剩余单量 · ','Remaining · ')+remModeT(x.mode)+'</span></div>'+(x.unitsMode?unitsBlock(x,p):item('noon.remain.'+p))+(p==='pack'?item('noon.prePrint')+item('noon.unbagBase'):'')+(x.unitsMode?'<div class="hint">'+escapeHtml(biText('已进来的货全部是 WMS 实际件数，不乘系数','Received goods are actual WMS pieces, no ratio')+(isNum(x.ri.cur)&&x.ri.cur-(x.ui.pre||0)>0?biText('；现在平均每单 ','; now ')+format2(x.ui.cur/(x.ri.cur-(x.ui.pre||0)))+biText(' 件',' pcs/order'):'')+(x.mode==='pre'&&x.ui.est?biText('。预计还会进 ','. Incoming ')+formatInt(x.ui.incOrd)+biText(' 单 × ',' orders × ')+format3(x.ui.ji)+'：'+incomingText(x.ui):''))+'</div>':remWork(x,p))+'</section>');
+   :'<section class="rpt-blk ppl"><div class="rpt-bh"><span class="rpt-bt">'+biText('本岗剩余单量 · ','Remaining · ')+remModeT(x.mode)+'</span></div>'+(x.unitsMode?unitsBlock(x,p):item('noon.remain.'+p))+(p==='pack'?item('noon.prePrint')+item('noon.unbagBase'):'')+(x.unitsMode?'<div class="hint" style="white-space:pre-line">'+escapeHtml(biText('已进来的货全部是 WMS 实际件数，不乘系数','Received goods are actual WMS pieces, no ratio')+(isNum(x.ri.cur)&&x.ri.cur-(x.ui.pre||0)>0?biText('；现在平均每单 ','; now ')+format2(x.ui.cur/(x.ri.cur-(x.ui.pre||0)))+biText(' 件',' pcs/order'):'')+(x.mode==='pre'&&x.ui.est?'\n'+incomingText(x.ui)+biText('，每单 ',', ')+format3(x.ui.ji)+biText(' 件 = ',' pcs each = ')+formatInt(x.ui.incUnits)+biText(' 件',' pcs'):''))+'</div>':remWork(x,p))+'</section>');
  /* Low-frequency daily coefficients collapsed by default */
  h+='<details class="rpt-g" data-g="deptCoeff_'+p+'"'+(gopen['deptCoeff_'+p]?' open':'')+'><summary>⚙ '+biText('系数设置（每日低频）','Coefficients (daily)')+'</summary><div class="rpt-gb">'
   +(p==='pick'&&!x.parts?pickModeUi(x):'')
@@ -3697,11 +3697,14 @@ function unitsBlock(x,p){
  return '<div class="rpt-it un-b">'+f.filter(function(a){return R[a[1]]>0}).map(function(a){return row(a[0],formatInt(R[a[1]]))}).join('')
   +row((R.today?biText('WMS 件数合计','WMS pieces'):biText('WMS 右侧图合计','WMS Units chart total')),formatInt(u.cur),!u.pre&&x.mode==='post')
   +(u.pre?row(biText('+ 提前打单未打包','+ Pre-printed, unpacked'),formatInt(u.pre)):'')
-  +(x.mode==='pre'?row(biText('+ 预计还会进','+ Expected new'),formatInt(u.incUnits)):'')
+  +(x.mode==='pre'?row(biText('+ 还没进来的（预计）','+ Still to come (expected)'),formatInt(u.incUnits)):'')
   +(u.pre||x.mode==='pre'?row(biText('本岗剩余','Remaining'),formatInt(x.pcs),true):'')+'</div>';
 }
-function incomingText(r){var e=r.est||{};if(e.byPace==null)return biText('开班 ','opening ')+formatInt(r.G)+' × '+r.k+biText(' − 已进 ',' − received ')+formatInt(r.tot);
- return biText('按开班估 ','by opening ')+formatInt(e.byK)+biText(' 单，按今天进单速度估 ',' orders, by today\'s pace ')+formatInt(e.byPace)+biText(' 单；通常这时已进 ',' orders; usually ')+Math.round(e.s*100)+biText('%，越晚越看速度','% received by now, later = more weight on pace')}
+/* always start from the opening count, so "still to come" can never be read as the opening count */
+function incomingText(r){
+ var e=r.est||{},t=biText('开班 ','Opening ')+formatInt(r.G)+biText(' 单 × ',' orders × ')+r.k+biText(' = 全天约 ',' = about ')+formatInt(isNum(r.G)?Math.round(r.G*r.k):null)+biText(' 单；已进 ',' for the day; received ')+formatInt(r.tot)+biText(' 单，还没进 ',', still to come ')+formatInt(e.byK)+biText(' 单','');
+ if(e.byPace==null)return t;
+ return t+biText('；按今天进单速度，还没进 ','; by today\'s pace ')+formatInt(e.byPace)+biText(' 单；两个合起来取 ',' ; combined ')+formatInt(e.v)+biText(' 单','')}
 function remWork(x,p){
  /* t98: workload basis line under the remaining-orders input (read-only; T-133: each dept adjusts its own 单多比例 on its page) */
  var t;
