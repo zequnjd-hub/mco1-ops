@@ -2201,6 +2201,7 @@ var Store={
  }
 };
 var LOG_MAX=30,LOG_KEEP_MS=3*86400*1000;
+var localLog=[];
 function pruneLog(arr){
  var cut=Date.now()-LOG_KEEP_MS;
  return (arr||[]).filter(function(e){return e&&(+e.at||0)>=cut}).slice(-LOG_MAX);
@@ -2687,11 +2688,14 @@ function commit(changes,lab,opts){
  var last=shared.log[shared.log.length-1],merge=opts&&opts.merge&&last&&!last.undone&&!last.lab&&!lab&&last.by===by&&now-last.at<8000&&last.ch.length===1&&ch.length===1&&last.ch[0].k===ch[0].k;
  var e;
  if(merge){last.ch[0].to=ch[0].to;last.at=now;e=last}
- else{e={id:newId(),at:now,by:by,lab:lab||'',ch:ch};shared.log.push(e);shared.log=pruneLog(shared.log)}
+ else{e={id:newId(),at:now,by:by,lab:lab||'',ch:ch};
+  /* transfers keep their own times in the field itself: only this browser needs the entry (for undo), so taps never fill the size-limited cloud log */
+  if(ch.every(function(c){return /\|move\./.test(c.k)})){localLog.push(e);localLog=localLog.slice(-20)}
+  else{shared.log.push(e);shared.log=pruneLog(shared.log)}}
  persist();return e;
 }
 function undoEntry(id){
- var e=shared.log.filter(function(x){return x.id===id})[0];if(!e||e.undone)return;
+ var e=shared.log.concat(localLog).filter(function(x){return x.id===id})[0];if(!e||e.undone)return;
  var now=Date.now(),by=leadName();
  e.ch.forEach(function(c){var f=c.from,m=OVD_RE.exec(String(c.k||'')),lk=m?m[2]:c.k,d=m?m[1]:(f&&ovFieldDate(f))||nyTimeParts(e.at).date;
   /* T-122: undo restores within the date the entry belongs to; keep the original timestamp so the restored value stays on that date */
