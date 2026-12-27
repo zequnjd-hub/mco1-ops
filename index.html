@@ -2612,11 +2612,11 @@ DSLOTS.forEach(function(S){
  registerField(P+'mode',{t:'seg',l:['预测口径','Forecast method'],opts:[['new','新口径（G×k）','New (G×k)'],['old','旧口径（近7天比例）','Old (7-day ratio)']],auto:function(){return 'new'}});
  registerField(P+'k',{t:'num',l:['截单比例系数 k','Cut-off ratio k'],step:0.01,dec:2,min:1,max:2,chips:[{t:'1.40',v:1.4},{t:'1.43',v:1.43},{t:'1.45',v:1.45}],auto:function(){return numberOrNull(dateField(D+'k',null))}});
  registerField(P+'k7',{t:'num',l:['近7天截单比例（旧口径）','7-day ratio (old method)'],step:0.01,dec:2,min:1,max:2,auto:function(){return numberOrNull(dateField(D+'k7',null))}});
- registerField(P+'ppo',{t:'num',l:['件/单比','Pieces per order'],step:0.01,dec:2,min:0.5,max:3,chips:[{t:'1.1',v:1.1},{t:'1.12',v:1.12}],auto:function(){return effectiveValue(P+'mode')==='old'?1.12:numberOrNull(dateField(D+'pcs_per_order',null))}});
+ registerField(P+'ppo',{t:'num',l:['件/单比','Pieces per order'],step:0.01,dec:2,min:0.5,max:3,chips:[{t:'1.1',v:1.1},{t:'1.12',v:1.12}],auto:function(){return effectiveValue(P+'mode')==='old'?1.12:numberOrNull(dateField(D+'pcs_per_order',null))||dayAvg7('ppo')}});
  registerField(P+'G',{t:'num',l:['开班单量 G','Opening orders G'],step:10,min:0,max:1000000,auto:function(){return numberOrNull(dateField(D+'G',null))}});
  registerField(P+'N',{t:'num',l:['夜班完成单量 N','Night done orders N'],step:10,min:0,max:1000000,auto:function(){return numberOrNull(dateField(D+'night_N',null))}});
  registerField(P+'done',{t:'num',l:['已完成单量','Done so far'],step:100,min:0,max:1000000,auto:function(){return numberOrNull(dateField(D+'done',null))}});
- registerField(P+'uph',{t:'num',l:['白班件效（件/人时）','Day pieces/person-hour'],step:0.5,dec:1,min:1,max:500,auto:function(){return numberOrNull(dateField(D+'day_uph',null))}});
+ registerField(P+'uph',{t:'num',l:['白班件效（件/人时）','Day pieces/person-hour'],step:0.5,dec:1,min:1,max:500,auto:function(){return numberOrNull(dateField(D+'day_uph',null))||dayAvg7('uph')}});
  registerField(P+'supOn',{t:'bool',l:['支援已到岗','Support confirmed'],auto:function(){return !!dateField(D+'support.on',false)}});
  registerField(P+'supN',{t:'num',l:['支援人数','Support people'],step:1,min:0,max:200,auto:function(){return numberOrNull(dateField(D+'support.n',null))}});
  registerField(P+'supT',{t:'time',l:['支援到达时间','Support ETA'],step:15,auto:function(){return dateField(D+'support.t',null)}});
@@ -2971,6 +2971,35 @@ function openLiveRolesText(S){
  if(!roles.length)return '-';
  return order.map(function(n){return n+' '+formatInt(map[n]!=null?map[n]:0)}).join(' · ');
 }
+/* mean of the last 7 complete day shifts before selDate: pieces per order, or pieces per person-hour */
+function dayAvg7(w){
+ var L=s5History().filter(function(x){return x.d<selDate}).slice(0,7);if(!L.length)return null;
+ var v=L.reduce(function(t,x){return t+(w==='ppo'?x.P/x.M:x.P/x.h)},0)/L.length;return w==='ppo'?Math.round(v*1000)/1000:Math.round(v*10)/10;
+}
+/* Opening forecast (Keke 2026-12-27): (opening orders x cut-off ratio - night done) x day pieces per order = day-shift pieces.
+   Hours needed = pieces / UPH; people x 7.5 h below that = high risk, with the missing hours and people.
+   07:15 counts people in now + those whose shift starts later; 08:15 and live count people in. */
+function openForecast(S){
+ var P='open.'+S+'.',c=openCalc(S),gk=dayGk(),o={G:isNum(c.G)?c.G:gk.G,k:gk.k,N:c.N,ppo:c.ppo,uph:c.uph,each:7.5,here:c.present,later:0};
+ if(S==='07:15'){var fd=numberOrNull(dateField('day_report.att.due',null));if(isNum(fd)&&isNum(c.due)&&fd>c.due)o.later=fd-c.due}
+ o.people=isNum(o.here)?o.here+o.later:null;
+ o.orders=isNum(o.G)&&isNum(o.N)?Math.max(0,Math.round(o.G*o.k)-o.N):null;
+ o.pieces=isNum(o.orders)&&o.ppo>0?Math.round(o.orders*o.ppo):null;
+ o.need=isNum(o.pieces)&&o.uph>0?o.pieces/o.uph:null;
+ o.gap=isNum(o.need)&&isNum(o.people)?Math.round(o.need-o.people*o.each):null;return o;
+}
+function openForecastText(S){
+ var o=openForecast(S),t=biText('【单量预测】','[Volume forecast] ');if(o.pieces==null)return t+biText('缺开班单量或夜班完成，先更新','opening or night orders missing, update first');
+ t+=biText('预计白班','Day shift about ')+formatInt(o.pieces)+biText('件',' pieces');if(o.gap==null)return t;
+ return t+(o.gap>0?biText('，高风险，需要'+o.gap+'小时支援，约'+Math.ceil(o.gap/o.each)+'人',', HIGH risk, '+o.gap+' h of support needed, about '+Math.ceil(o.gap/o.each)+' people'):biText('，低风险，人数够',', LOW risk, enough people'));
+}
+function openForecastBox(S){
+ var o=openForecast(S),P='open.'+S+'.',f1=function(v){return isNum(v)?format1(v):'-'},t=openForecastText(S);
+ var h='<div class="fa"><b'+(o.gap>0?' style="color:var(--rd)"':'')+'>'+escapeHtml(t.replace('【单量预测】',''))+'</b>';
+ if(o.pieces!=null)h+='<div>'+biText('（开班 '+formatInt(o.G)+' × '+o.k+' − 夜班 '+formatInt(o.N)+'）× '+format3(o.ppo)+' = '+formatInt(o.pieces)+' 件','(opening '+formatInt(o.G)+' × '+o.k+' − night '+formatInt(o.N)+') × '+format3(o.ppo)+' = '+formatInt(o.pieces)+' pieces')+'</div>'
+  +(o.need!=null?'<div>'+biText('÷ 件效 '+f1(o.uph)+' = 要 '+f1(o.need)+' 小时；','÷ '+f1(o.uph)+' UPH = '+f1(o.need)+' h; ')+biText(o.later?'实到 '+formatInt(o.here)+' + 晚点到岗 '+o.later+' = '+o.people+' 人':'实到 '+formatInt(o.people)+' 人',o.later?formatInt(o.here)+' in + '+o.later+' starting later = '+o.people:formatInt(o.people)+' in')+' × 7.5 = '+(isNum(o.people)?f1(o.people*o.each):'-')+biText(' 小时',' h')+'</div>':'');
+ return h+'</div><div class="tu-set"><span class="tu-lbl">'+biText('按多少件效算','UPH used')+'</span><div class="tu-std">'+stepper(P+'uph')+(isAdj(P+'uph')?'<button class="rpt-rs" data-act="reset" data-k="'+P+'uph" aria-label="reset">↺</button>':'')+'</div></div>';
+}
 function openDayText(){
  var slot=curSlot()===NSLOT?daySlot():curSlot(),c=openCalc(slot),P='open.'+slot+'.',sl=dateField('open.slots.'+slot,null)||{};
  var absCnt=dayAbsentCount(slot,c.due,c.present);
@@ -2982,14 +3011,16 @@ function openDayText(){
    biText('【时间】：','[Time]: ')+dots(selDate)+' '+hm,
    attLine,
    biText('在岗分布：','By role: ')+openLiveRolesText('live'),
-   biText('缺勤中介：','Absent by agency: ')+absText(P+'abs',' · ')
+   biText('缺勤中介：','Absent by agency: ')+absText(P+'abs',' · '),
+   openForecastText(slot)
   ].join('\n');
  }
  return [
   biText('【MCO1出库早班开班出勤（'+slot+'）】','[MCO1 Outbound Day Opening Attendance ('+slot+')]'),
   biText('【时间】：','[Time]: ')+dots(selDate)+' '+slot,
   attLine,
-  biText('缺勤中介：','Absent by agency: ')+absText(P+'abs',' · ')
+  biText('缺勤中介：','Absent by agency: ')+absText(P+'abs',' · '),
+  openForecastText(slot)
  ].join('\n');
 }
 function openNightCalc(){var o={due:effectiveValue('openN.due'),present:effectiveValue('openN.present'),avg:effectiveValue('openN.avg')};o.abs=0;ensureAgencyFields().forEach(function(c){var v=FD['openN.abs.'+c]?effectiveValue('openN.abs.'+c):null;if(!isNum(v)&&AGENCY_BASE.indexOf(c)<0)return;if(!isNum(v))o.abs=null;else if(o.abs!=null)o.abs+=v});var np=nightPlan();o.z=np.usual>0&&np.w1!=null?np.usual:isNum(o.present)&&isNum(o.avg)?o.present*o.avg*8:null;return o}
@@ -3597,7 +3628,7 @@ function renderOpening(){
    +kpiCard(biText('未出勤 / 缺勤','Absent'),formatInt(absCnt),[P+'due',P+'present'])
    +kpiCard(biText('缺勤中介','Absent agencies'),absAg,[P+'abs.WFE'])+'</div>'
    +(isLive?'<div class="hint" style="margin:2px 0 6px">'+biText('在岗分布：','On-site roles: ')+'<b>'+escapeHtml(openLiveRolesText('live'))+'</b></div>':'')
-   +preBlock('open')+cardFoot('open')+'</section>';
+   +openForecastBox(S)+preBlock('open')+cardFoot('open')+'</section>';
  }
  return h;
 }
