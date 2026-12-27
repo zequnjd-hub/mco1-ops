@@ -2624,7 +2624,7 @@ DSLOTS.forEach(function(S){
 /* opening (night) */
 AGENCY_BASE.forEach(function(c){registerField('openN.abs.'+c,{t:'num',l:['缺勤 '+c,'Absent '+c],step:1,min:0,max:200,auto:function(){return numberOrNull(dateField('open_night.absent.'+c,null))}})});
 registerField('openN.due',{t:'num',l:['应到人数','Due'],step:1,min:0,max:500,auto:function(){return dateField('open_night.due')}});
-registerField('openN.present',{t:'num',l:['21:10 实到人数','21:10 present'],step:1,min:0,max:500,auto:function(){return dateField('open_night.present')}});
+registerField('openN.present',{t:'num',l:['实到人数','Present'],step:1,min:0,max:500,auto:function(){return dateField('open_night.present')}});
 registerField('openN.target',{t:'num',l:['夜班目标件效','Night target UPH'],step:1,min:1,max:300,auto:function(){return 55}});
 registerField('openN.s5',{t:'num',l:['今晚 5S 工时','5S hours tonight'],step:0.5,dec:1,min:0,max:60,auto:function(){return nightPlan(true).s5rec}});
 registerField('openN.each',{t:'num',l:['夜班每人上几小时','Night hours per person'],step:0.5,dec:1,min:1,max:12,auto:function(){return 8}});
@@ -2651,12 +2651,10 @@ function nightPlan(base){
  return o;
 }
 function avgOr(a,b){return isNum(a)?a:b}
-function nightTime(){var a=dateField('open_night.asof',null),t=a?timestampToHm(a):null,m=t?hmToMinutes(t):null;return m==null||(m>=1265&&m<=1295)?'21:10':t}
 function nightPlanCard(){
  var c=nightPlan(),f1=function(v){return isNum(v)?format1(v):'-'},st=function(k){return '<div class="tu-std">'+stepper(k)+(isAdj(k)?'<button class="rpt-rs" data-act="reset" data-k="'+k+'" aria-label="reset">↺</button>':'')+'</div>'},B=function(x){return '<b>'+x+'</b>'};
  var h='<section class="rpt-card" id="nightPlan"><div class="rpt-ch"><h3>'+biText('今晚目标','Tonight')+'</h3>'+(c.hm?'<span class="rpt-meta">'+biText('人数更新于 ','Headcount at ')+c.hm+'</span>':'')+'</div>';
  if(!c.H)return h+'<div class="hint">'+biText('先点「更新夜班」','Tap Update Night first')+'</div></section>';
- if(c.w1!=null)h+='<div class="rpt-kps"><div class="rpt-kp"><small>'+biText('20:10 批','20:10 batch')+'</small><b>'+c.w1+biText(' 人','')+'</b></div><div class="rpt-kp"><small>'+biText('21:10 批','21:10 batch')+'</small><b>'+c.w2+biText(' 人','')+'</b></div><div class="rpt-kp"><small>'+biText('现在在岗','On the clock')+'</small><b>'+c.here+biText(' 人','')+'</b></div></div>';
  h+='<div class="tu-set"><span class="tu-lbl">'+biText('目标件效','Target UPH')+'</span>'+st('openN.target')+'<span class="tu-lbl">'+biText('每人上几小时','Hours each')+'</span>'+st('openN.each')+'</div>';
  h+='<div class="fa">'+biText(c.n+' 人 × '+trim2(c.each)+' 小时 × '+c.T+' = 要做完 ',c.n+' people × '+trim2(c.each)+' h × '+c.T+' = ')+'<b style="font-size:22px">'+formatInt(c.full)+biText(' 件',' pieces')+'</b>'
   +(c.usual!=null?'<div>'+biText('平时的速度（每小时 '+f1(c.speed)+'）大约做 '+formatInt(c.usual)+' 件，','Usual speed ('+f1(c.speed)+'/h) gives about '+formatInt(c.usual)+', ')+B(c.usual>=c.full?biText('够了','enough'):biText('还差 '+formatInt(c.full-c.usual)+' 件',formatInt(c.full-c.usual)+' short'))+'</div>':'')+'</div>';
@@ -2995,9 +2993,28 @@ function openDayText(){
  ].join('\n');
 }
 function openNightCalc(){var o={due:effectiveValue('openN.due'),present:effectiveValue('openN.present'),avg:effectiveValue('openN.avg')};o.abs=0;ensureAgencyFields().forEach(function(c){var v=FD['openN.abs.'+c]?effectiveValue('openN.abs.'+c):null;if(!isNum(v)&&AGENCY_BASE.indexOf(c)<0)return;if(!isNum(v))o.abs=null;else if(o.abs!=null)o.abs+=v});var np=nightPlan();o.z=np.usual>0&&np.w1!=null?np.usual:isNum(o.present)&&isNum(o.avg)?o.present*o.avg*8:null;return o}
+/* three night opening reports: the 20:10 batch, the 21:10 batch (each with its own due) and everybody now */
+var NREP=['20:10','21:10','live'],nrep=null;
+function nightRep(){
+ if(nrep)return nrep;var h=dateField('open_night.asof',null),m=h?hmToMinutes(timestampToHm(h)):null;
+ return m!=null&&m>=1080&&m<1255?'20:10':m!=null&&m>=1255&&m<1300?'21:10':'live';
+}
+function nightRepLabel(S){return S==='live'?biText('实时','Live'):S}
+function nightRepData(S){
+ if(S==='live'){var c=openNightCalc(),a=dateField('open_night',{});return {due:c.due,present:c.present,abs:c.abs,absText:absText('openN.abs'),roles:a.roles,orgs:a.orgs,ok:isNum(c.due)||isNum(c.present)}}
+ var b=dateField('open_night.batches',null),x=b&&b[S];if(!x)return {due:null,present:null,abs:null,absText:'-',roles:[],orgs:[],ok:false};
+ var L=Object.keys(x.absent||{}).filter(function(k){return x.absent[k]>0});
+ return {due:x.due,present:x.present,abs:L.reduce(function(t,k){return t+x.absent[k]},0),absText:L.length?L.map(function(k){return k+' '+x.absent[k]+biText('人','')}).join(biText('，',', ')):biText('无','none'),roles:x.roles,orgs:x.orgs,ok:true};
+}
 function openNightText(){
- var c=openNightCalc(),d=selDate;
- return [biText('【MCO1出库晚班班次报告】','[MCO1 Outbound Night Opening Report]'),biText('【时间】：','[Date]: ')+dots(d),biText('【出勤情况】 '+nightTime()+'应到人数 '+formatInt(c.due)+' 人 实到 '+formatInt(c.present)+' 人','[Attendance] '+nightTime()+': '+headCountText(c.due,c.present)),biText('【缺勤】','[Absent] ')+absText('openN.abs'),biText('【完成预测】预计夜班完成 '+formatInt(c.z)+' 件','[Forecast] Night shift expected to finish '+formatInt(c.z)+' pieces')].join('\n');
+ var S=nightRep(),x=nightRepData(S),t=S==='live'?(dateField('open_night.asof',null)?timestampToHm(dateField('open_night.asof',null)):''):S,L=[biText('【MCO1出库晚班班次报告】','[MCO1 Outbound Night Opening Report]'),biText('【时间】：','[Date]: ')+dots(selDate),
+  biText('【出勤情况】 '+t+'应到人数 '+formatInt(x.due)+' 人 实到 '+formatInt(x.present)+' 人','[Attendance] '+t+': '+headCountText(x.due,x.present)),biText('【缺勤】','[Absent] ')+x.absText];
+ if(S!=='20:10'){var z=openNightCalc().z;L.push(biText('【完成预测】预计夜班完成 '+formatInt(z)+' 件','[Forecast] Night shift expected to finish '+formatInt(z)+' pieces'))}
+ return L.join('\n');
+}
+function nightRepTiles(){
+ return '<div class="rpt-slotsel">'+NREP.map(function(S){var x=nightRepData(S),on=nightRep()===S;
+  return '<button class="rpt-slt'+(on?' on':'')+'" data-act="nrep" data-s="'+S+'"><b>'+nightRepLabel(S)+'</b><span class="v">'+formatInt(x.present)+' / '+formatInt(x.due)+'</span><i>'+biText('实到 / 应到 · 缺勤 '+formatInt(x.abs),'present / due · absent '+formatInt(x.abs))+'</i>'+(x.ok?'':'<i class="rpt-smp" style="margin:4px 0 0">'+biText('暂无数据','No data')+'</i>')+'</button>'}).join('')+'</div>';
 }
 function trim2(v){return String(Math.round(v*100)/100)}
 var _nc=null;
@@ -3338,9 +3355,8 @@ function renderOverview(){
    +'<div class="rpt-kps">'+kpiCard(biText('完成单量','Done orders'),formatInt(n.N),['night.N'],null,['report'])+kpiCard(biText('完成件量','Done pieces'),formatInt(n.pieces),['night.pieces'],null,['report'])
    +kpiCard('UPH',format2(n.uph),['night.pieces','night.hours'],null,['report'])+kpiCard(biText('单效','Orders/h'),format2(n.pph),['night.N','night.hours'],null,['report'])
    +kpiCard(biText('总工时','Hours'),isNum(n.hours)?format2(n.hours)+'h':'-',['night.hours'],null,['report'])+kpiCard(biText('实到 / 应到','Present / due'),formatInt(n.present)+' / '+formatInt(n.due),['night.present','night.due'],null,['report'])+'</div></section>';
-  h+='<section class="rpt-card"><div class="rpt-ch rpt-go"'+goAttr(['open','',NSLOT])+'><h3>'+biText('夜班开班（21:10）','Night opening (21:10)')+'</h3></div><div class="rpt-mini two">'
-   +kpiCard(biText(nightTime()+' 实到 / 应到',nightTime()+' present / due'),formatInt(c.present)+' / '+formatInt(c.due),['openN.present','openN.due'],null,['open','',NSLOT])
-   +kpiCard(biText('缺勤合计','Absent total'),formatInt(isNum(c.due)||isNum(c.present)?c.abs:null),['openN.abs.Central'],null,['open','',NSLOT])+'</div>'+nightDetail()+'</section>';
+  h+='<section class="rpt-card"><div class="rpt-ch rpt-go"'+goAttr(['open','',NSLOT])+'><h3>'+biText('夜班开班','Night opening')+'</h3></div><div class="rpt-mini two">'
+   +NREP.map(function(S){var x=nightRepData(S);return kpiCard(nightRepLabel(S)+biText(' 实到 / 应到',' present / due'),formatInt(x.present)+' / '+formatInt(x.due),S==='live'?['openN.present','openN.due']:[],null,['open','',NSLOT])}).join('')+'</div>'+nightDetail()+'</section>';
  }else{
   var d=dayCalc(),rc=computeRiskMetrics();
   h+='<section class="rpt-card"><div class="rpt-ch rpt-go"'+goAttr(['report'])+'><h3>'+biText('白班日报','Day shift report')+'</h3><span class="rpt-shb day">☀️ '+biText('白班','Day')+'</span></div>'
@@ -3548,8 +3564,8 @@ function slotTiles(){
   return '<button class="rpt-slt'+(on?' on':'')+'" data-act="slot" data-s="'+S+'"><b>'+slotLabel(S)+'</b><span class="v">'+formatInt(n.present)+' / '+formatInt(n.due)+'</span><i>'+biText('实到 / 应到 · 缺勤 '+formatInt(n.abs),'present / due · absent '+formatInt(n.abs))+'</i>'+(isSampleSlot(S)?'<i class="rpt-smp" style="margin:4px 0 0">'+biText('暂无数据','No data')+'</i>':'')+'</button>';
  }).join('')+'</div>';
 }
-function nightDetail(){
- var n=dateField('open_night',{}),h='';
+function nightDetail(x){
+ var n=dateField('open_night',{}),h='';if(x)n={roles:x.roles,orgs:x.orgs};
  function chips(a){return (Array.isArray(a)?a:[]).map(function(r){return '<span>'+escapeHtml(r[0])+' <b style="display:inline">'+formatInt(r[1])+'/'+formatInt(r[2])+'</b></span>'}).join('')}
  var meta=[];
  if(isNum(n.on_clock))meta.push('On Clock '+formatInt(n.on_clock));
@@ -3567,9 +3583,10 @@ function renderOpening(){
  var night=shift==='night',h=slotTiles();
  if(night){
   var c=openNightCalc();
-  h+=nightPlanCard();
-  h+='<section class="rpt-card">'+cardHead('open',biText('开班（21:10）','Open (21:10)'),'')
-   +'<div class="rpt-kps">'+kpiCard(biText(nightTime()+' 实到 / 应到',nightTime()+' present / due'),formatInt(c.present)+' / '+formatInt(c.due),['openN.present','openN.due'])+kpiCard(biText('近7天夜班件效','7d night pcs/h'),format1(c.avg),['openN.avg'])+kpiCard(biText('预计夜班完成','Forecast pcs'),formatInt(c.z),['openN.present','openN.avg'],biText('件','pcs'))+kpiCard(biText('缺勤合计','Absent total'),formatInt(c.abs),['openN.abs.Lyneer','openN.abs.WFE','openN.abs.GS','openN.abs.Central','openN.abs.EMEC'])+'</div>'+nightDetail()+preBlock('open')+cardFoot('open')+'</section>';
+  var S=nightRep(),x=nightRepData(S);
+  h+=nightRepTiles()+'<section class="rpt-card">'+cardHead('open',biText('夜班开班 · '+(S==='live'?'实时':S+' 批'),'Night opening · '+nightRepLabel(S)),'')
+   +'<div class="rpt-kps">'+kpiCard(biText('应到人数','Due'),formatInt(x.due),S==='live'?['openN.due']:[])+kpiCard(biText('实到人数','Present'),formatInt(x.present),S==='live'?['openN.present']:[])
+   +kpiCard(biText('还没到','Not in yet'),isNum(x.due)&&isNum(x.present)?formatInt(Math.max(0,x.due-x.present)):'-',[])+kpiCard(biText('缺勤中介','Absent agencies'),x.absText,[])+'</div>'+nightDetail(x)+preBlock('open')+cardFoot('open')+'</section>'+nightPlanCard();
  }else{
   var o=openCalc(),S=o.slot,P='open.'+S+'.',absCnt=dayAbsentCount(S,o.due,o.present),absAg=absText(P+'abs',' · ');
   var isLive=S==='live';
@@ -4155,6 +4172,7 @@ $('#rptRoot').addEventListener('click',function(e){
  else if(a==='xfCard'){var xp=b.dataset.p,xg=xfFrom;if(!xg||xg===xp){xfFrom=xg?null:xp;renderAll()}else{xfFrom=null;xferAdd(xg,xp);renderAll()}}
  else if(a==='s5ok'){if(!isDateFrozen(selDate)){var s5v=activeOverride('day.s5ok');commit([{k:'day.s5ok',v:s5v&&s5v.v===b.dataset.v?undefined:b.dataset.v}],biText('5S：','5S: ')+(b.dataset.v==='y'?biText('做完了','finished'):biText('没做完','not finished')));renderAll()}}
  else if(a==='faDo')floorAdviceApply();
+ else if(a==='nrep'){nrep=b.dataset.s;renderAll()}
  else if(a==='mvZero')moveSet(b.dataset.f,b.dataset.p,0,biText('已清零：','Cleared: ')+xn(b.dataset.f)+' / '+xn(b.dataset.p));
  else if(a==='mvReset')moveReset();
  else if(a==='mvTimes'){xfTimes=!xfTimes;renderAll()}
