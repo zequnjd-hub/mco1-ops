@@ -2626,45 +2626,43 @@ registerField('openN.due',{t:'num',l:['应到人数','Due'],step:1,min:0,max:500
 registerField('openN.present',{t:'num',l:['21:10 实到人数','21:10 present'],step:1,min:0,max:500,auto:function(){return dateField('open_night.present')}});
 registerField('openN.target',{t:'num',l:['夜班目标件效','Night target UPH'],step:1,min:1,max:300,auto:function(){return 55}});
 registerField('openN.s5',{t:'num',l:['今晚 5S 工时','5S hours tonight'],step:0.5,dec:1,min:0,max:60,auto:function(){return nightPlan(true).s5rec}});
-/* Night in progress, from the last refresh: who is in (20:10 and 21:10 batches), hours until the end of the shift, expected pieces and UPH, and 5S.
-   The night always has more orders waiting than it can pack, so output = working hours x speed. Speed starts at the 7-night average and moves to tonight's own speed as hours build up.
-   5S hours pack nothing but count as hours. */
+registerField('openN.each',{t:'num',l:['夜班每人上几小时','Night hours per person'],step:0.5,dec:1,min:1,max:12,auto:function(){return 8}});
+registerField('openN.goal',{t:'num',l:['今晚目标件数','Pieces to finish tonight'],step:100,min:0,max:200000,auto:function(){return nightPlan(true).full}});
+/* Night in progress, from the last refresh. Two ways to read one rule (pieces = hours x target UPH):
+   full  = what the people here must pack in a full shift;
+   goal  = a number of pieces -> hours allowed -> hours per person -> time to leave.
+   usual = what these hours normally give: 7-night average at first, later more and more tonight's own speed. 5S is inside the hours. */
 function nightPlan(base){
- var a=dateField('open_night',{}),reg=effectiveValue('day.regH'),avg=effectiveValue('openN.avg'),n=effectiveValue('openN.present'),hm=a.asof?hmToMinutes(timestampToHm(a.asof)):null,o={T:effectiveValue('openN.target'),n:n,w1:null,w2:null,hm:a.asof?timestampToHm(a.asof):null};
- var abs=function(m){return m==null?null:m<720?m+1440:m},now=abs(hm),end=1800,tc=Array.isArray(a.timecard)&&a.timecard.length&&!isAdj('openN.present')?a.timecard:null;
- if(tc&&now!=null){
-  o.w1=tc.filter(function(x){return abs(hmToMinutes(x.in))<1240}).length;o.w2=tc.length-o.w1;
-  o.here=tc.filter(function(x){return x.on!==false}).length;
-  o.spent=tc.reduce(function(t,x){return t+numberOrZero(x.h)},0);
-  o.left=tc.reduce(function(t,x){var gap=x.on===false?now-abs(hmToMinutes(x.out)):0;if(gap>60)return t;var meal=x.on===false?Math.max(0,30-gap):x.meal?0:30;return t+Math.min(Math.max(0,reg-numberOrZero(x.h)),Math.max(0,(end-now-meal)/60))},0);
- }else if(n>0){o.spent=0;o.left=n*reg}
- if(o.left==null||!isNum(avg)&&!(a.pieces_so_far>0))return o;
- o.done=tc&&isNum(a.pieces_so_far)?a.pieces_so_far:0;o.hours=o.spent+o.left;
- var live=tc&&isNum(a.pieces_so_far)&&o.spent>=20?a.pieces_so_far/o.spent:null,w=live!=null&&o.hours>0?Math.min(1,o.spent/o.hours*2):0;
- o.speed=live==null?avg:!isNum(avg)?live:avg*(1-w)+live*w;o.live=live;
- /* the 7-night average already contains the slow start, so early on it applies to the whole shift; later output so far + remaining hours takes over */
- var made=live!=null?w*(o.done+o.speed*o.left)+(1-w)*Math.max(o.done,avgOr(avg,live)*o.hours):Math.max(o.done,avgOr(avg,a.pieces_so_far/o.spent)*o.hours);
- var lr=dateField('night_report',{}),ppo=lr.pieces>0&&lr.N>0?lr.pieces/lr.N:1.3,m=s5Model(),q=made/ppo;
+ var a=dateField('open_night',{}),avg=effectiveValue('openN.avg'),n=effectiveValue('openN.present'),each=effectiveValue('openN.each'),o={T:effectiveValue('openN.target'),n:n,each:each,hm:a.asof?timestampToHm(a.asof):null};
+ var tc=Array.isArray(a.timecard)&&a.timecard.length&&!isAdj('openN.present')?a.timecard:null,abs=function(m){return m==null?null:m<720?m+1440:m};
+ if(!(n>0))return o;
+ if(tc){o.w1=tc.filter(function(x){return abs(hmToMinutes(x.in))<1240}).length;o.w2=tc.length-o.w1;o.here=tc.filter(function(x){return x.on!==false}).length}
+ o.H=n*each;o.full=Math.round(o.H*o.T);
+ o.spent=tc?tc.reduce(function(t,x){return t+numberOrZero(x.h)},0):0;o.done=tc&&isNum(a.pieces_so_far)?a.pieces_so_far:0;
+ o.live=tc&&isNum(a.pieces_so_far)&&o.spent>=20?a.pieces_so_far/o.spent:null;
+ if(isNum(avg)){var w=o.live!=null?Math.min(1,o.spent/o.H*2):0,sp=o.live!=null?avg*(1-w)+o.live*w:avg;o.usual=Math.round(Math.max(o.done,w*(o.done+sp*Math.max(0,o.H-o.spent))+(1-w)*avg*o.H));o.speed=sp}
+ var lr=dateField('night_report',{}),ppo=lr.pieces>0&&lr.N>0?lr.pieces/lr.N:1.3,m=s5Model(),q=numberOrZero(o.usual||o.full)/ppo;
  o.s5rec=Math.max(1,m.f?m.f(q):Math.round(3/15000*q*2)/2);if(base)return o;
- o.s5=Math.min(effectiveValue('openN.s5'),o.left);
- o.pieces=Math.round(made-o.speed*o.s5);o.uph=o.hours>0?o.pieces/o.hours:null;
- o.s5max=o.speed>0?Math.max(0,(made-o.T*o.hours)/o.speed):0;return o;
+ o.s5=effectiveValue('openN.s5');o.goal=effectiveValue('openN.goal');
+ o.hours=o.goal/o.T;o.per=o.hours/n;/* hours allowed in all and per person */
+ var lv=function(t){var m2=Math.round(t+o.per*60+(o.per>5?30:0));return minutesToHm(((m2%1440)+1440)%1440)};o.leave1=lv(1210);o.leave2=lv(1270);
+ var work=o.hours-o.spent-o.s5;o.pace=o.goal>o.done&&work>0?(o.goal-o.done)/work:null;o.finished=o.goal<=o.done;
+ return o;
 }
 function avgOr(a,b){return isNum(a)?a:b}
 function nightTime(){var a=dateField('open_night.asof',null),t=a?timestampToHm(a):null,m=t?hmToMinutes(t):null;return m==null||(m>=1265&&m<=1295)?'21:10':t}
 function nightPlanCard(){
- var c=nightPlan(),f1=function(v){return isNum(v)?format1(v):'-'},ln=function(a,b,cls){return '<div class="tu-ln"><span>'+a+'</span><b class="'+(cls||'')+'">'+b+'</b></div>'},st=function(k){return '<div class="tu-std">'+stepper(k)+(isAdj(k)?'<button class="rpt-rs" data-act="reset" data-k="'+k+'" aria-label="reset">↺</button>':'')+'</div>'};
- var h='<section class="rpt-card" id="nightPlan"><div class="rpt-ch"><h3>'+biText('今晚预计','Tonight')+'</h3>'+(c.hm?'<span class="rpt-meta">'+biText('人数更新于 ','Headcount at ')+c.hm+'</span>':'')+'</div>';
- if(c.uph==null)return h+'<div class="hint">'+biText('先点「更新夜班」','Tap Update Night first')+'</div></section>';
- var ok=Math.round(c.uph*10)>=c.T*10;
+ var c=nightPlan(),f1=function(v){return isNum(v)?format1(v):'-'},st=function(k){return '<div class="tu-std">'+stepper(k)+(isAdj(k)?'<button class="rpt-rs" data-act="reset" data-k="'+k+'" aria-label="reset">↺</button>':'')+'</div>'},B=function(x){return '<b>'+x+'</b>'};
+ var h='<section class="rpt-card" id="nightPlan"><div class="rpt-ch"><h3>'+biText('今晚目标','Tonight')+'</h3>'+(c.hm?'<span class="rpt-meta">'+biText('人数更新于 ','Headcount at ')+c.hm+'</span>':'')+'</div>';
+ if(!c.H)return h+'<div class="hint">'+biText('先点「更新夜班」','Tap Update Night first')+'</div></section>';
  if(c.w1!=null)h+='<div class="rpt-kps"><div class="rpt-kp"><small>'+biText('20:10 批','20:10 batch')+'</small><b>'+c.w1+biText(' 人','')+'</b></div><div class="rpt-kp"><small>'+biText('21:10 批','21:10 batch')+'</small><b>'+c.w2+biText(' 人','')+'</b></div><div class="rpt-kp"><small>'+biText('现在在岗','On the clock')+'</small><b>'+c.here+biText(' 人','')+'</b></div></div>';
- h+='<div class="tu-req">'+ln(biText('预计件效','Expected UPH'),f1(c.uph),ok?'ok':'bad')+ln(biText('预计完成','Expected pieces')+(c.done>0?biText('（已完成 '+formatInt(c.done)+'）',' (done '+formatInt(c.done)+')'):''),formatInt(c.pieces)+biText(' 件',''))+ln(biText('总工时（已用 '+f1(c.spent)+' + 还要用 '+f1(c.left)+'）','Hours (used '+f1(c.spent)+' + to come '+f1(c.left)+')'),f1(c.hours)+'h')
-  +ln(biText('建议 5S','Suggested 5S'),f1(c.s5rec)+'h')+'</div>';
- h+='<div class="tu-req">'+(c.s5max>=c.s5?biText('留 '+f1(c.s5)+'h 做 5S，还能保住 '+c.T+'；最多可留 '+f1(c.s5max)+'h','With '+f1(c.s5)+'h of 5S '+c.T+' still holds; at most '+f1(c.s5max)+'h')
-   :c.s5max>0?biText('要保住 '+c.T+'，5S 最多 '+f1(c.s5max)+'h','To hold '+c.T+', at most '+f1(c.s5max)+'h of 5S'):biText('按现在的速度到不了 '+c.T+'，只留必要的 5S','Below '+c.T+' at this speed; keep only the necessary 5S'))+'</div>';
- h+='<div class="tu-set"><span class="tu-lbl">'+biText('目标件效','Target UPH')+'</span>'+st('openN.target')+'<span class="tu-lbl">'+biText('留给 5S (h)','5S hours')+'</span>'+st('openN.s5')+'</div>';
- h+='<div class="hint">'+(c.live!=null?biText('速度：近 7 晚平均 '+f1(effectiveValue('openN.avg'))+'，今晚到现在 '+f1(c.live)+'，越晚越看今晚','Speed: 7-night average '+f1(effectiveValue('openN.avg'))+', tonight so far '+f1(c.live)):biText('刚开班，先按近 7 晚平均 '+f1(effectiveValue('openN.avg'))+' 算','Just started: 7-night average '+f1(effectiveValue('openN.avg'))))+'</div>';
- return h+'</section>';
+ h+='<div class="tu-set"><span class="tu-lbl">'+biText('目标件效','Target UPH')+'</span>'+st('openN.target')+'<span class="tu-lbl">'+biText('每人上几小时','Hours each')+'</span>'+st('openN.each')+'</div>';
+ h+='<div class="fa">'+biText(c.n+' 人 × '+trim2(c.each)+' 小时 × '+c.T+' = 要做完 ',c.n+' people × '+trim2(c.each)+' h × '+c.T+' = ')+'<b style="font-size:22px">'+formatInt(c.full)+biText(' 件',' pieces')+'</b>'
+  +(c.usual!=null?'<div>'+biText('平时的速度（每小时 '+f1(c.speed)+'）大约做 '+formatInt(c.usual)+' 件，','Usual speed ('+f1(c.speed)+'/h) gives about '+formatInt(c.usual)+', ')+B(c.usual>=c.full?biText('够了','enough'):biText('还差 '+formatInt(c.full-c.usual)+' 件',formatInt(c.full-c.usual)+' short'))+'</div>':'')+'</div>';
+ h+='<div class="tu-set"><span class="tu-lbl">'+biText('今晚要做的件数','Pieces to do')+'</span>'+st('openN.goal')+'<span class="tu-lbl">'+biText('其中 5S (h)','5S inside (h)')+'</span>'+st('openN.s5')+'</div>';
+ h+='<div class="fa">'+(c.finished?B(biText('目标件数已经做完','Goal reached')):biText('要到 '+c.T+'，每人只能上 ','For '+c.T+', each person works ')+'<b style="font-size:22px">'+f1(c.per)+biText(' 小时',' h')+'</b><div>'+biText('做完就走：20:10 批 ','Leave: 20:10 batch ')+B(c.leave1)+biText('，21:10 批 ',', 21:10 batch ')+B(c.leave2)+(c.per>5?biText('（含半小时吃饭）',' (incl. 30 min meal)'):'')+'</div>'
+  +'<div>'+(c.done>0?biText('已经做了 '+formatInt(c.done)+' 件，还剩 '+formatInt(c.goal-c.done)+' 件。',formatInt(c.done)+' done, '+formatInt(c.goal-c.done)+' left. '):'')+(c.pace!=null?biText('平均每人每小时要做 ','Pace per person-hour: ')+B(f1(c.pace)+biText(' 件',''))+(c.s5>0?biText('（已扣掉 '+f1(c.s5)+' 小时 5S）',' ('+f1(c.s5)+' h of 5S taken out)'):''):biText('工时已经用完，再做件效会低于 '+c.T,'Hours are used up; UPH will fall below '+c.T))+'</div>')+'</div>';
+ return h+'<div class="hint">'+(c.live!=null?biText('近 7 晚平均每小时 '+f1(effectiveValue('openN.avg'))+' 件，今晚到现在 '+f1(c.live)+' 件','7-night average '+f1(effectiveValue('openN.avg'))+', tonight so far '+f1(c.live)):'')+biText(' 建议 5S：'+f1(c.s5rec)+' 小时',' Suggested 5S: '+f1(c.s5rec)+' h')+'</div></section>';
 }
 registerField('openN.avg',{t:'num',l:['近7天夜班平均件效','7-day night avg pcs/h'],step:0.5,dec:1,min:1,max:500,auto:function(){return numberOrNull(dateField('open_night.avg_uph',null))}});
 
@@ -2992,7 +2990,7 @@ function openDayText(){
   biText('缺勤中介：','Absent by agency: ')+absText(P+'abs',' · ')
  ].join('\n');
 }
-function openNightCalc(){var o={due:effectiveValue('openN.due'),present:effectiveValue('openN.present'),avg:effectiveValue('openN.avg')};o.abs=0;ensureAgencyFields().forEach(function(c){var v=FD['openN.abs.'+c]?effectiveValue('openN.abs.'+c):null;if(!isNum(v)&&AGENCY_BASE.indexOf(c)<0)return;if(!isNum(v))o.abs=null;else if(o.abs!=null)o.abs+=v});var np=nightPlan();o.z=np.pieces>0&&np.w1!=null?np.pieces:isNum(o.present)&&isNum(o.avg)?o.present*o.avg*8:null;return o}
+function openNightCalc(){var o={due:effectiveValue('openN.due'),present:effectiveValue('openN.present'),avg:effectiveValue('openN.avg')};o.abs=0;ensureAgencyFields().forEach(function(c){var v=FD['openN.abs.'+c]?effectiveValue('openN.abs.'+c):null;if(!isNum(v)&&AGENCY_BASE.indexOf(c)<0)return;if(!isNum(v))o.abs=null;else if(o.abs!=null)o.abs+=v});var np=nightPlan();o.z=np.usual>0&&np.w1!=null?np.usual:isNum(o.present)&&isNum(o.avg)?o.present*o.avg*8:null;return o}
 function openNightText(){
  var c=openNightCalc(),d=selDate;
  return [biText('【MCO1出库晚班班次报告】','[MCO1 Outbound Night Opening Report]'),biText('【时间】：','[Date]: ')+dots(d),biText('【出勤情况】 '+nightTime()+'应到人数 '+formatInt(c.due)+' 人 实到 '+formatInt(c.present)+' 人','[Attendance] '+nightTime()+': '+headCountText(c.due,c.present)),biText('【缺勤】','[Absent] ')+absText('openN.abs'),biText('【完成预测】预计夜班完成 '+formatInt(c.z)+' 件','[Forecast] Night shift expected to finish '+formatInt(c.z)+' pieces')].join('\n');
@@ -3178,7 +3176,7 @@ function riskBriefText(){
 function riskShownText(){return riskVer==='brief'?riskBriefText():riskDetailedText()}
 /* ---------- groups (panel) + report registry ---------- */
 function openKeys(){
- if(shift==='night')return {att:['openN.due','openN.present','openN.target','openN.s5'].concat(ensureAgencyFields().map(function(c){return 'openN.abs.'+c})),fc:['openN.avg']};
+ if(shift==='night')return {att:['openN.due','openN.present','openN.target','openN.each','openN.goal','openN.s5'].concat(ensureAgencyFields().map(function(c){return 'openN.abs.'+c})),fc:['openN.avg']};
  var P='open.'+daySlot()+'.';
  return {att:[P+'due',P+'present'].concat(ensureAgencyFields().map(function(c){return P+'abs.'+c})),
   fc:[P+'k',P+'ppo',P+'G',P+'N',P+'done',P+'uph',P+'supOn',P+'supN',P+'supT']};
@@ -3468,8 +3466,8 @@ function staffingPlan(c){
 }
 function staffingPlanHtml(c,o){
  var T=c.target;if(!o)return '<div class="tu-req">'+biText('要先更新人数和单/件数，才能推荐','Update headcount and workload first')+'</div>';
- var h1=function(v){return isNum(v)?format1(v)+'h':'-'},th=function(a){return '<thead><tr><th></th>'+a.map(function(x){return '<th>'+x+'</th>'}).join('')+'</tr></thead>'};
- var h='<h4 class="tu-h">'+(o.over?biText('各部门工时：推荐和实际','Hours by dept: plan and actual'):o.fallback?biText('到不了 '+T+'，最省工时的安排','Cannot reach '+T+': the plan with fewest hours'):biText('要到 '+T+'，各部门这样排','Plan by dept for '+T))+'</h4>';
+ var f1=format1,h1=function(v){return isNum(v)?format1(v)+'h':'-'},th=function(a){return '<thead><tr><th></th>'+a.map(function(x){return '<th>'+x+'</th>'}).join('')+'</tr></thead>'};
+ var h='<h4 class="tu-h">'+(o.over?biText('各部门工时：推荐和实际','Hours by dept: plan and actual'):o.fallback?biText('最省工时的安排（到 '+T+' 只剩 '+f1(Math.max(0,c.allowed-c.spent))+'h，活要 '+f1(c.core)+'h）','Fewest-hours plan ('+T+' leaves '+f1(Math.max(0,c.allowed-c.spent))+' h, work needs '+f1(c.core)+' h)'):biText('要到 '+T+'，各部门这样排','Plan by dept for '+T))+'</h4>';
  if(o.over)return h+'<table class="tu-t">'+th([biText('推荐全天','Plan'),biText('实际','Actual'),biText('差','Diff')])+'<tbody>'+POS.map(function(p){var x=o.rows[p],d=x.used-x.plan;return '<tr><th>'+PN[p]+'</th><td>'+h1(x.plan)+'</td><td>'+h1(x.used)+'</td><td class="'+(d>0.05?'bad':'ok')+'">'+(d>0.05?biText('多用 ','over ')+h1(d):d<-0.05?biText('少用 ','under ')+h1(-d):biText('刚好','even'))+'</td></tr>'}).join('')+'</tbody></table>'+(function(){
   var g=function(p){return o.rows[p].used},reg=effectiveValue('day.regH'),w=POS.map(function(p){var x=o.rows[p];return {p:p,d:x.used-x.plan,r:x.plan>0?x.used/x.plan:0}}).filter(function(x){return x.d>=reg/2}).sort(function(a,b){return b.r-a.r})[0],L=[];
   if(g('pick')>0&&g('ship')>0)L.push(biText('实际配比：1 Picker 配 '+format1(g('pack')/g('pick'))+' Packer，'+format1(g('pack')/g('ship'))+' Packer 配 1 Shipper（调度已算进去）','Actual: '+format1(g('pack')/g('pick'))+' packers per picker, '+format1(g('pack')/g('ship'))+' per shipper (transfers included)'));
@@ -3507,15 +3505,14 @@ function s5Html(c,pl){
 var tuOpen={};/* folded parts of the card, kept open across re-renders */
 function renderShiftUphCard(){
  var c=shiftUphForecast(),T=c.target,f1=function(v){return isNum(v)?format1(v):'-'},ok=c.uph!=null&&Math.round(c.uph*10)>=T*10,pl=staffingPlan(c),can=!!pl&&!pl.over&&!pl.fallback;
- var vd=c.uph==null?biText('缺数据','Missing data'):ok?biText('能到 '+T,'On track for '+T):can?(pl.speed>1.02?biText('照下面排，再快 '+Math.round((pl.speed-1)*100)+'% 能到 '+T,T+' needs the plan below, '+Math.round((pl.speed-1)*100)+'% faster'):biText('照下面排能到 '+T,T+' is reachable with the plan below')):pl&&pl.over?biText('没到 '+T,'Below '+T):biText('今天到不了 '+T,'Cannot reach '+T+' today');
+ var vd=c.uph==null?biText('缺数据','Missing data'):ok?biText('能到 '+T,'On track for '+T):can?(pl.speed>1.02?biText('照下面排，再快 '+Math.round((pl.speed-1)*100)+'% 能到 '+T,T+' needs the plan below, '+Math.round((pl.speed-1)*100)+'% faster'):biText('照下面排能到 '+T,T+' is reachable with the plan below')):pl&&pl.over?biText('没到 '+T,'Below '+T):biText('按标准速度最高 '+f1(c.best),'At most '+f1(c.best)+' at standard speed');
  var h='<section class="rpt-card tu-card" id="tuCard"><div class="rpt-ch"><h3>'+biText('全出库件效 · 收工预计','Outbound UPH at shift end')+'</h3><span class="tu-badge '+(c.uph==null?'na':ok||can?'ok':'')+'">'+escapeHtml(vd)+'</span></div>';
  h+='<div class="tu-tgt"><label class="tu-lbl" for="tuUph">'+biText('目标件效','Target UPH')+'</label><div class="tu-st"><button type="button" class="tu-sb" data-tu="-1" aria-label="−">−</button><input class="tu-in" id="tuUph" inputmode="numeric" autocomplete="off" value="'+T+'"><button type="button" class="tu-sb" data-tu="1" aria-label="+">+</button></div></div>';
  var ln=function(a,b,cls){return '<div class="tu-ln"><span>'+a+'</span><b class="'+(cls||'')+'">'+b+'</b></div>'};
  h+='<div class="tu-req">'+ln(biText('收工预计件效','Expected UPH'),f1(c.uph),c.uph==null?'':ok?'ok':'bad')
   +ln(biText('总件数（已完成 '+formatInt(c.done)+' + 还没打包 '+formatInt(c.left)+'）','Pieces (done '+formatInt(c.done)+' + not packed '+formatInt(c.left)+')'),formatInt(c.pieces))
-  +ln(biText('总工时（已用 '+f1(c.spent)+' + 还要用 '+f1(c.future)+(c.borrowed>0?'，含支援':'')+'）','Hours (used '+f1(c.spent)+' + to come '+f1(c.future)+')'),f1(c.total)+'h')
-  +ln(biText('到 '+T+' 最多只能用','Hours allowed at '+T),f1(c.allowed)+'h')
-  +(pl&&pl.fallback&&c.best!=null?'<small>'+biText('没有闲人的话，最高到 ','With nobody idle, at most ')+f1(c.best)+'</small>':'')+'</div>';
+  +ln(biText('总工时（已用 '+f1(c.spent)+' + 现在的人上到下班 '+f1(c.future)+(c.borrowed>0?'，含支援':'')+'）','Hours (used '+f1(c.spent)+' + to come '+f1(c.future)+')'),f1(c.total)+'h')
+  +ln(biText('到 '+T+' 最多只能用','Hours allowed at '+T),f1(c.allowed)+'h')+'</div>';
  if(c.now!=null&&c.data!=null&&c.data-c.now>45)h+='<div class="tu-req bad">'+biText('⚠ 人数还是 '+minutesToHm(c.now)+' 的，先更新人数','⚠ Headcount is from '+minutesToHm(c.now)+', update it first')+'</div>';
  h+=staffingPlanHtml(c,pl)+s5Html(c,pl);
  var fold=function(id,t,b){return '<details class="tu-more"'+(tuOpen[id]?' open':'')+' ontoggle="window.__tuToggle(this.open,\''+id+'\')"><summary>'+t+'</summary>'+b+'</details>'};
