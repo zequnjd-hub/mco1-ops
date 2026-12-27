@@ -2616,7 +2616,7 @@ DSLOTS.forEach(function(S){
  registerField(P+'G',{t:'num',l:['开班单量 G','Opening orders G'],step:10,min:0,max:1000000,auto:function(){return numberOrNull(dateField(D+'G',null))}});
  registerField(P+'N',{t:'num',l:['夜班完成单量 N','Night done orders N'],step:10,min:0,max:1000000,auto:function(){return numberOrNull(dateField(D+'night_N',null))}});
  registerField(P+'done',{t:'num',l:['已完成单量','Done so far'],step:100,min:0,max:1000000,auto:function(){return numberOrNull(dateField(D+'done',null))}});
- registerField(P+'uph',{t:'num',l:['白班件效（件/人时）','Day pieces/person-hour'],step:0.5,dec:1,min:1,max:500,auto:function(){return numberOrNull(dateField(D+'day_uph',null))||dayAvg7('uph')}});
+ registerField(P+'uph',{t:'num',l:['白班件效（件/人时）','Day pieces/person-hour'],step:0.5,dec:1,min:1,max:500,auto:function(){/* one UPH for the day: a change on one opening report counts for the others */for(var i=0;i<DSLOTS.length;i++){var f=DSLOTS[i]===S?null:activeOverride('open.'+DSLOTS[i]+'.uph');if(f&&isNum(f.v))return f.v}return numberOrNull(dateField(D+'day_uph',null))||dayAvg7('uph')}});
  registerField(P+'supOn',{t:'bool',l:['支援已到岗','Support confirmed'],auto:function(){return !!dateField(D+'support.on',false)}});
  registerField(P+'supN',{t:'num',l:['支援人数','Support people'],step:1,min:0,max:200,auto:function(){return numberOrNull(dateField(D+'support.n',null))}});
  registerField(P+'supT',{t:'time',l:['支援到达时间','Support ETA'],step:15,auto:function(){return dateField(D+'support.t',null)}});
@@ -2998,7 +2998,7 @@ function openForecastBox(S){
  var h='<div class="fa"><b'+(o.gap>0?' style="color:var(--rd)"':'')+'>'+escapeHtml(t.replace('【单量预测】',''))+'</b>';
  if(o.pieces!=null)h+='<div>'+biText('（开班 '+formatInt(o.G)+' × '+o.k+' − 夜班 '+formatInt(o.N)+'）× '+format3(o.ppo)+' = '+formatInt(o.pieces)+' 件','(opening '+formatInt(o.G)+' × '+o.k+' − night '+formatInt(o.N)+') × '+format3(o.ppo)+' = '+formatInt(o.pieces)+' pieces')+'</div>'
   +(o.need!=null?'<div>'+biText('÷ 件效 '+f1(o.uph)+' = 要 '+f1(o.need)+' 小时；','÷ '+f1(o.uph)+' UPH = '+f1(o.need)+' h; ')+biText(o.later?'实到 '+formatInt(o.here)+' + 晚点到岗 '+o.later+' = '+o.people+' 人':'实到 '+formatInt(o.people)+' 人',o.later?formatInt(o.here)+' in + '+o.later+' starting later = '+o.people:formatInt(o.people)+' in')+' × 7.5 = '+(isNum(o.people)?f1(o.people*o.each):'-')+biText(' 小时',' h')+'</div>':'');
- return h+'</div><div class="tu-set"><span class="tu-lbl">'+biText('按多少件效算','UPH used')+'</span><div class="tu-std">'+stepper(P+'uph')+(isAdj(P+'uph')?'<button class="rpt-rs" data-act="reset" data-k="'+P+'uph" aria-label="reset">↺</button>':'')+'</div></div>';
+ return '<div class="tu-set"><span class="tu-lbl">'+biText('白班 UPH','Day UPH')+'</span><div class="tu-std">'+stepper(P+'uph')+(isAdj(P+'uph')?'<button class="rpt-rs" data-act="reset" data-k="'+P+'uph" aria-label="reset">↺</button>':'')+'<span class="tu-lbl" style="margin-left:8px">'+biText('近 7 天平均 '+f1(dayAvg7('uph')),'7-day average '+f1(dayAvg7('uph')))+'</span></div></div>'+h+'</div>';
 }
 function openDayText(){
  var slot=curSlot()===NSLOT?daySlot():curSlot(),c=openCalc(slot),P='open.'+slot+'.',sl=dateField('open.slots.'+slot,null)||{};
