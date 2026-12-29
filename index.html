@@ -2974,24 +2974,112 @@ function openLiveRolesText(S){
 }
 function openDayText(){
  var slot=curSlot()===NSLOT?daySlot():curSlot(),c=openCalc(slot),P='open.'+slot+'.',sl=dateField('open.slots.'+slot,null)||{};
- var absCnt=dayAbsentCount(slot,c.due,c.present);
- var attLine=biText('应到：'+formatInt(c.due)+'人 ｜ 实到：'+formatInt(c.present)+'人 ｜ 缺勤：'+formatInt(absCnt)+'人','Expected: '+formatInt(c.due)+' | Present: '+formatInt(c.present)+' | Absent: '+formatInt(absCnt));
- if(slot==='live'){
-  var hm=sl.asof?timestampToHm(sl.asof):nyTimeParts().hm;
-  return [
-   biText('【MCO1出库白班实时出勤】','[MCO1 Outbound Day Live Attendance]'),
-   biText('【时间】：','[Time]: ')+dots(selDate)+' '+hm,
-   attLine,
-   biText('在岗分布：','By role: ')+openLiveRolesText('live'),
-   biText('缺勤中介：','Absent by agency: ')+absText(P+'abs',' · ')
-  ].join('\n');
+ var sep=biText('，',', '),n=formatInt,tm=slot==='live'?(sl.asof?timestampToHm(sl.asof):nyTimeParts().hm):slot;
+ var recorded=sl.asof?hmToMinutes(timestampToHm(sl.asof)):null;
+ /* The 07:15 tab also holds data pulled between 06:00 and 07:00; there is no separate 06:15 tab. */
+ if(slot==='07:15'&&recorded!=null&&recorded>=360&&recorded<420)tm=timestampToHm(sl.asof);
+ var mins=hmToMinutes(tm),early=slot==='live'?(mins!=null&&mins>=360&&mins<480):(mins!=null&&mins<480);
+ var hour=early&&mins!=null?Math.floor(mins/60):8;
+ var L=[biText('【MCO1出库早班班次报告】','[MCO1 Outbound Day Opening Report]'),biText('【时间】：','[Time]: ')+dots(selDate)+' '+tm];
+
+ /* Current pulls store the full-day due in every slot. A same-day locked baseline, if saved, has per-slot cohort counts. */
+ var raw=data||{},arch=(raw.byDate||{})[selDate]||snapBucket(selDate),base=null;
+ var candidates=selDate===nyTimeParts().date?[raw,arch]:[arch,raw];
+ candidates.some(function(b){var x=b&&b.open&&b.open.locked_baseline;if(x&&x.locked_at&&timestampToDate(x.locked_at)===selDate){base=x;return true}return false});
+ var fullDue=c.due;
+ if(base&&base.full_day&&isNum(base.full_day.due)&&(early||sl.due_locked===true)&&!activeOverride(P+'due'))fullDue=base.full_day.due;
+
+ if(early){
+  var att=[],dayDetail=[],cohortKey=hour===6?'06:15':slot;
+  var cohortDue=base&&base.slots&&base.slots[cohortKey]?base.slots[cohortKey].due:null;
+  if(isNum(cohortDue))att.push(biText(hour+'AM应到 '+n(cohortDue)+' 人',hour+'AM expected '+n(cohortDue)));
+  if(isNum(c.present))att.push(biText('实到 '+n(c.present)+' 人','Present '+n(c.present)));
+  if(isNum(fullDue))dayDetail.push(biText('全天应到 '+n(fullDue)+' 人','Full-day expected '+n(fullDue)));
+
+  /* Optional aggregate fields; current pull output does not save them. */
+  var pending=sl.pending_by_start,pendingRows=[],pendingN=null;
+  if(pending&&typeof pending==='object'&&!Array.isArray(pending)){
+   var times=Object.keys(pending);
+   if(times.every(function(t){return hmToMinutes(t)!=null&&isNum(pending[t])})){
+    times.sort(function(a,b){return hmToMinutes(a)-hmToMinutes(b)});
+    pendingN=times.reduce(function(t,k){return t+pending[k]},0);
+    pendingRows=times.filter(function(t){return pending[t]>0}).map(function(t){return t+' '+n(pending[t])+biText('人','')});
+   }
+  }
+  if(isNum(sl.pending))pendingN=sl.pending;
+  if(isNum(pendingN))dayDetail.push(biText('待到岗 '+n(pendingN)+' 人','Pending '+n(pendingN)));
+  var groups=[];
+  if(isNum(sl.late))groups.push(biText('迟到 '+n(sl.late)+' 人','Late '+n(sl.late)));
+  if(dayDetail.length)groups.push(dayDetail.join(sep));
+  if(att.length||groups.length)L.push(biText('【出勤情况】：','[Attendance]: ')+att.join(' ')+(groups.length?biText('（',' (')+groups.join(biText('；','; '))+biText('）',')'):''));
+  if(pendingRows.length||pendingN===0){
+   var earlyIn=isNum(sl.pending_early)?biText('（其中 '+n(sl.pending_early)+' 人已提前打卡）',' ('+n(sl.pending_early)+' already clocked in early)'):'';
+   L.push(biText('【待到岗】：','[Pending]: ')+(pendingRows.length?pendingRows.join(sep):biText('无','None'))+earlyIn);
+  }
+ }else{
+  var fullAtt=[];
+  if(isNum(fullDue))fullAtt.push(biText('8AM应到人数 '+n(fullDue)+' 人','8AM expected '+n(fullDue)));
+  if(isNum(c.present))fullAtt.push(biText('实到 '+n(c.present)+' 人','Present '+n(c.present)));
+  if(fullAtt.length)L.push(biText('【出勤情况】：','[Attendance]: ')+fullAtt.join(' '));
  }
- return [
-  biText('【MCO1出库早班开班出勤（'+slot+'）】','[MCO1 Outbound Day Opening Attendance ('+slot+')]'),
-  biText('【时间】：','[Time]: ')+dots(selDate)+' '+slot,
-  attLine,
-  biText('缺勤中介：','Absent by agency: ')+absText(P+'abs',' · ')
- ].join('\n');
+
+ var abs=[],absSum=0,absKnown=false;
+ ensureAgencyFields().forEach(function(a){
+  var v=FD[P+'abs.'+a]?effectiveValue(P+'abs.'+a):null;
+  if(!isNum(v))return;
+  v=Math.max(0,v);absKnown=true;absSum+=v;
+  if(early||v>0)abs.push(a+' '+n(v)+biText('人',''));
+ });
+ if(absKnown){
+  var absLine=abs.length?abs.join(sep):biText('无','None');
+  if(early)absLine+=biText('（共 '+n(absSum)+' 人）',' (total '+n(absSum)+')');
+  L.push(biText('【缺勤】：','[Absent]: ')+absLine);
+ }
+
+ /* Live people pulls leave forecast fields empty; reuse only this selected date's saved data. */
+ function forecastValue(field,cur){
+  if(isNum(cur))return cur;
+  if(slot!=='live'||activeOverride(P+field))return null;
+  for(var i=0;i<2;i++){var s=['08:15','07:15'][i],v=effectiveValue('open.'+s+'.'+field);if(isNum(v))return v}
+  return null;
+ }
+ var G=forecastValue('G',c.G),N=forecastValue('N',c.N),kf=c.mode==='old'?'k7':'k',k=c.k,ppo=c.ppo,done=c.done;
+ if(slot==='live'){
+  if(!isNum(k)&&!activeOverride(P+kf)){
+   ['08:15','07:15'].some(function(s){var v=effectiveValue('open.'+s+'.'+kf);if(isNum(v)){k=v;return true}return false});
+  }
+  if(!isNum(ppo)&&!activeOverride(P+'ppo')){
+   ['08:15','07:15'].some(function(s){
+    var o=activeOverride('open.'+s+'.ppo'),v=o?o.v:dateField('open.slots.'+s+'.pcs_per_order',null);
+    if(isNum(v)){ppo=v;return true}return false;
+   });
+  }
+  if(!isNum(done)&&!activeOverride(P+'done')){
+   var dm=effectiveValue('day.M');
+   if(isNum(dm))done=dm;
+   else done=forecastValue('done',null);
+  }
+ }
+ var total=isNum(G)&&isNum(k)?Math.round(G*k):null;
+ var day=isNum(total)&&isNum(N)?total-N:null;
+ var rem=isNum(day)&&isNum(done)?day-done:null;
+ var fc=[];
+ if(isNum(G))fc.push(biText('开班单量 '+n(G),'Opening orders '+n(G)));
+ if(isNum(total))fc.push(biText('预计全天总单量 '+n(total)+'（按 '+k+'）','Expected full-day orders '+n(total)+' (at '+k+')'));
+ if(isNum(day))fc.push(biText('减夜班 '+n(N)+' 单后预计白班 '+n(day)+' 单','After deducting '+n(N)+' night orders, expected day orders '+n(day)));
+ var forecast=fc.join(sep);
+ if(early){
+  if(isNum(day)&&isNum(ppo))forecast+=sep+biText('约 '+n(day*ppo)+' 件（按 '+ppo+' 件/单）','about '+n(day*ppo)+' pieces (at '+ppo+' pieces/order)');
+ }else{
+  var progress=[];
+  if(isNum(done))progress.push(biText('白班已完成 '+n(done)+' 单','Day completed '+n(done)+' orders'));
+  if(isNum(rem))progress.push(biText('剩余 '+n(rem)+' 单','Remaining '+n(rem)+' orders'));
+  if(isNum(rem)&&isNum(ppo))progress.push(biText('剩余件数约 '+n(rem*ppo)+' 件（按 '+ppo+' 件/单）','Remaining pieces about '+n(rem*ppo)+' (at '+ppo+' pieces/order)'));
+  if(progress.length)forecast+=(forecast?biText('。','. '):'')+progress.join(sep)+biText('。','.');
+  else if(forecast)forecast+=biText('。','.');
+ }
+ if(forecast)L.push(biText('【单量预测】：','[Order forecast]: ')+forecast);
+ return L.join('\n');
 }
 function openNightCalc(){var o={due:effectiveValue('openN.due'),present:effectiveValue('openN.present'),avg:effectiveValue('openN.avg')};o.abs=0;ensureAgencyFields().forEach(function(c){var v=FD['openN.abs.'+c]?effectiveValue('openN.abs.'+c):null;if(!isNum(v)&&AGENCY_BASE.indexOf(c)<0)return;if(!isNum(v))o.abs=null;else if(o.abs!=null)o.abs+=v});var np=nightPlan();o.z=np.usual>0&&np.w1!=null?np.usual:isNum(o.present)&&isNum(o.avg)?o.present*o.avg*8:null;return o}
 /* three night opening reports: the 20:10 batch, the 21:10 batch (each with its own due) and everybody now */
