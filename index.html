@@ -533,12 +533,12 @@ em.am{font-style:normal;font-size:12px;font-weight:800;color:var(--am);backgroun
 .tu-std .rpt-st{gap:6px}.tu-std .rpt-sb{width:40px;height:40px;border-radius:10px;font-size:20px}
 .tu-std .rpt-st .rpt-in{flex:none;width:92px;min-height:40px;height:40px;font-size:17px;padding:0 4px}
 
-#obTestLink{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;color:inherit;white-space:nowrap}
+#obTestLink{display:inline-flex;align-items:center;min-height:36px;padding:0 16px;border-radius:999px;background:#eef0f4;color:var(--mu);font-weight:700;text-decoration:none;white-space:nowrap}#obTestLink:hover{color:var(--pr)}@media(max-width:560px){#obTestLink{padding:0 9px;font-size:13px}}
 </style>
 </head>
 <body>
 <div id="pdaSampleBanner" style="background:#fff7e0;border-bottom:1px solid #f0d58a;color:#7a5b00;font:12px/1.4 system-ui;padding:6px 12px;text-align:center">Pre-loaded with SAMPLE staff data only · 当前预置的是示例人员 — use Upload Staff / 上传名单 to load your own list (stays in your browser)</div>
-<div class="rpt-zonebar" id="rptZoneBar"><div class="rpt-zin"><span class="rpt-ttl" id="rptTtl">MCO1 出库运营中心</span><div class="rpt-zseg" id="rptZone"><button data-z="rpt" class="on">看板与报表</button><button data-z="pda">PDA 登记</button></div><div class="rpt-zt" id="rptZT"></div></div></div>
+<div class="rpt-zonebar" id="rptZoneBar"><div class="rpt-zin"><span class="rpt-ttl" id="rptTtl">MCO1 出库运营中心</span><div class="rpt-zseg" id="rptZone"><button data-z="rpt" class="on">看板与报表</button><button data-z="pda">PDA 登记</button></div><a id="obTestLink" href="https://zequnjd-hub.github.io/ob-test/" target="_blank" rel="noopener">OB Test</a><div class="rpt-zt" id="rptZT"></div></div></div>
 <header class="top" id="pdaTop"><div class="hwrap">
  <div class="brand">📟 <span data-i18n="brand"></span><small data-i18n="brandSub"></small></div>
  <nav id="nav">
@@ -549,7 +549,6 @@ em.am{font-style:normal;font-size:12px;font-weight:800;color:var(--am);backgroun
  </nav>
  <div class="tools">
   <button class="btn sm" id="upShort" data-i18n="upload"></button>
-  <a class="btn sm" id="obTestLink" href="https://zequnjd-hub.github.io/ob-test/" target="_blank" rel="noopener">OB Test</a>
   <button class="pill local" id="syncPill" type="button"></button>
   <button class="btn sm hide" id="syncRefresh" type="button"></button>
   <div class="seg lang" id="langSw"><button data-l="zh">中文</button><button data-l="en">EN</button></div>
