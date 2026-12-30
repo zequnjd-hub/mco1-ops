@@ -3231,16 +3231,42 @@ function deptAdvice(c,p){
  if(x.S>0.05)return biText(n+' 盈余约 '+format2(x.S)+' 工时，可支援其他岗位；',n+' has about '+format2(x.S)+' h surplus and can support other depts. ')+end;
  return biText(n+' 基本平衡，保持现有人手并持续观察；',n+' is balanced; keep the current staffing and keep watching. ')+end;
 }
+var deptRiskVer='full';
+function deptReportHead(x,p){
+ return [biText('【MCO1出库白班风险评估：'+PN[p]+'】','[MCO1 Outbound Day Risk Assessment: '+PN[p]+']'),biText('【时间】：','[Time]: ')+dots(selDate),biText('【本岗风险】：','[Dept risk]: ')+deptRiskLabel(x)];
+}
+function deptBriefText(p){
+ var c=computeRiskMetrics(),x=c.pos[p],L=deptReportHead(x,p);
+ if(p==='ship'){
+  L.push(biText('剩余单量：'+formatInt(x.rem)+' 单','Remaining orders: '+formatInt(x.rem)));
+ }else{
+  var remainingPcs=x.pcs;
+  if(x.parts){
+   /* After 12:00 the detailed Picking report shows orders; reuse live picking pieces when available. */
+   var livePcs=remUnitsCur('pick');
+   var manual=PK.some(function(a){return isAdj('noon.pk.q.'+a[0])});
+   remainingPcs=(!manual&&isNum(livePcs))?livePcs:(isNum(x.rem)?(x.rem<=0?0:multiplyOrNull(x.rem,x.ppo)):null);
+  }
+  L.push(biText('剩余件量：'+formatInt(remainingPcs)+' 件','Remaining pieces: '+formatInt(remainingPcs)+' pcs'));
+ }
+ var fin=x.T!=null&&x.fin!=null?minutesToHm(x.fin):'-';
+ L.push(biText('预计结束：'+fin+' 完成','ETA: '+fin));
+ L.push(biText('盈余时长：总盈余 '+format2(x.S)+' 工时','Surplus: total '+format2(x.S)+' labor hours'));
+ return L.join('\n');
+}
+function deptShownText(p){return deptRiskVer==='brief'?deptBriefText(p):deptReportText(p)}
 function deptReportText(p){
  var c=computeRiskMetrics(),x=c.pos[p];
- var L=[biText('【MCO1出库白班 '+PN[p]+' 风险评估】','[MCO1 Outbound Day '+PN[p]+' Risk Assessment]'),biText('【时间】：','[Time]: ')+dots(selDate)+' '+effectiveValue('noon.now'),biText('【本岗风险】：','[Dept risk]: ')+deptRiskLabel(x)];
+ var L=deptReportHead(x,p);
  deptLines(c,p).forEach(function(l){L.push(l)});
  L.push('');L.push(biText('【本岗建议】：','[Advice]: ')+deptAdvice(c,p));
  return L.join('\n');
 }
+var deptPvOpen=null;
 function deptPreBlock(p){
- var open=window.innerWidth>760;
- return '<details class="rpt-pv rpt-dpv" id="rptDeptPv"'+(open?' open':'')+'><summary>'+biText(PN[p]+' 分岗风险报告预览（等宽，可手选）',PN[p]+' dept risk report preview')+'</summary><pre class="rpt-pre" id="rptDeptPre" data-p="'+p+'">'+escapeHtml(deptReportText(p))+'</pre></details>';
+ var open=deptPvOpen==null?window.innerWidth>760:deptPvOpen;
+ var sw='<div class="rpt-seg rpt-rvsw" role="group" aria-label="'+biText('报告文本版本','Report text version')+'"><button type="button" class="'+(deptRiskVer!=='brief'?'on':'')+'" data-act="deptRiskVer" data-v="full" aria-pressed="'+(deptRiskVer!=='brief')+'">'+biText('详细版','Detailed')+'</button><button type="button" class="'+(deptRiskVer==='brief'?'on':'')+'" data-act="deptRiskVer" data-v="brief" aria-pressed="'+(deptRiskVer==='brief')+'">'+biText('省略版','Brief')+'</button></div>';
+ return sw+'<details class="rpt-pv rpt-dpv" id="rptDeptPv"'+(open?' open':'')+'><summary>'+biText(PN[p]+' 分岗风险报告预览（等宽，可手选）',PN[p]+' dept risk report preview')+'</summary><pre class="rpt-pre" id="rptDeptPre" data-p="'+p+'">'+escapeHtml(deptShownText(p))+'</pre></details>';
 }
 function riskDetailedText(){
  var c=computeRiskMetrics(),pre=c.mode==='pre',L=[biText('【MCO1出库白班中午风险评估】','[MCO1 Outbound Day Risk Assessment]'),biText('【时间】：','[Time]: ')+dots(selDate)+' '+effectiveValue('noon.now'),
@@ -4049,7 +4075,7 @@ function copyText(txt){
 }
 function copyDept(p){
  if(POS.indexOf(p)<0)return;
- var txt=deptReportText(p);
+ var txt=deptShownText(p);
  copyText(txt).then(function(ok){
   if(!ok){toast(biText('复制失败，请手动选中复制','Copy failed — select the text manually'),4000);return}
   toast(biText('已复制：'+PN[p]+' 风险报告','Copied: '+PN[p]+' risk report'),2600);
@@ -4271,6 +4297,7 @@ $('#rptRoot').addEventListener('click',function(e){
  else if(a==='xfPair'){if(+b.dataset.d>0)xferAdd(b.dataset.f,b.dataset.p);else xferLess(b.dataset.f,b.dataset.p)}
  else if(a==='undo')undoEntry(b.dataset.id);
  else if(a==='riskVer'){riskVer=b.dataset.v==='brief'?'brief':'full';renderAll()}
+ else if(a==='deptRiskVer'){var dpv=$('#rptDeptPv');if(dpv)deptPvOpen=dpv.open;deptRiskVer=b.dataset.v==='brief'?'brief':'full';renderAll()}
  else if(a==='copy')doCopy(b.dataset.v,false);
  else if(a==='copyNote')doCopy(b.dataset.v,true);
  else if(a==='sync')runSync(b.dataset.t);
