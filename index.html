@@ -3148,14 +3148,16 @@ function computeRiskMetrics(){
   var pp=(n==null||(unitsMode?pcs==null:rem==null)||ppPost);
   var fin=T==null?null:now+T*60,delta=fin==null||tgt==null?null:(tgt-fin)/60,S=delta==null?null:n*delta;
   if(delta!=null)delta=Math.round(delta*100)/100;if(S!=null)S=Math.round(S*100)/100;
+  var cleared=!pp&&T===0&&!(parts&&need>0);/* remaining workload 0: job done, no surplus or deficit */
+  if(cleared){delta=0;S=0;}
   if(pp)pend=true;else if(S==null)force=true;else sum+=S;
   if(isNum(ob)){anyOB=true;tOB+=ob}tIB+=ib;tINV+=inv;
-  pos[p]={hc:hc,ob:ob,ib:ib,inv:inv,n:n,rem:rem,uph:uph,tgt:tgt,T:T,fin:fin,delta:delta,S:S,parts:parts,need:need,pend:pp,pureNeed:(p==='pick'&&mode==='post')?pureNeed:null,gapH:(p==='pick'&&mode==='post')?gapH:null,pickLists:(p==='pick'&&mode==='post'&&isNum(plN))?plN:null,pickGapMin:(p==='pick'&&mode==='post'&&isNum(pgN))?pgN:null,pcs:pcs,ppo:ppo,mode:mode,ri:remInfo(p),ui:uInfo,unitsMode:unitsMode,adj:isAdj('noon.remain.'+p)};
+  pos[p]={cleared:cleared,hc:hc,ob:ob,ib:ib,inv:inv,n:n,rem:rem,uph:uph,tgt:tgt,T:T,fin:fin,delta:delta,S:S,parts:parts,need:need,pend:pp,pureNeed:(p==='pick'&&mode==='post')?pureNeed:null,gapH:(p==='pick'&&mode==='post')?gapH:null,pickLists:(p==='pick'&&mode==='post'&&isNum(plN))?plN:null,pickGapMin:(p==='pick'&&mode==='post'&&isNum(pgN))?pgN:null,pcs:pcs,ppo:ppo,mode:mode,ri:remInfo(p),ui:uInfo,unitsMode:unitsMode,adj:isAdj('noon.remain.'+p)};
  });
  var ws=headcount('ws'),s5=headcount('s5');[ws,s5].forEach(function(h){if(isNum(h.n)){tOB+=h.ob;tIB+=h.ib;tINV+=h.inv}});/* Water Spider and 5S: people and hours only, no output, so no risk of their own */
  var M=anyOB?tOB+tIB+tINV:null,H=Math.max(0,(900-now)/60),R=effectiveValue('noon.eff'),K=multiplyOrNull(multiplyOrNull(M==null?null:M-numberOrZero(s5.n),H),R);
  var r={ws:ws,mode:mode,ppo:ppoDeptEff('pick'),now:now,pos:pos,sum:Math.round(sum*100)/100,force:force,pend:pend,na:force||pend,M:M,OB:anyOB?tOB:null,IB:tIB,INV:tINV,SUP:tIB+tINV,H:H,R:R,K:K,B:effectiveValue('noon.remain.pack'),C:effectiveValue('noon.remain.ship')};
- r.risk=pend?'pend':riskOf(r.sum,force);return r;
+ r.risk=pend?'pend':(POS.every(function(p){return pos[p].cleared})?'low':riskOf(r.sum,force));return r;
 }
 /* T-101: 总览 亏损时间 = 总亏损时长 = sum of the negative department 总盈余/亏损 (person-hours S); a surplus dept does not offset a deficit dept */
 function totalDeficitH(c){if(!c||c.na)return null;var t=0,ok=true;POS.forEach(function(p){var x=c.pos[p];if(!x||x.S==null)ok=false;else if(x.S<0)t+=Number(x.S.toFixed(1))});return ok?Math.round(t*10)/10:null}
@@ -3164,13 +3166,15 @@ function surplusDeficitEn(v){return v>=0?'surplus':'short'}
 function noonAuto(){
  var c=computeRiskMetrics(),en=lang==='en',par=[];
  if(c.pend)return {assess:biText('待拉数（暂无数据）','Waiting for data'),advice:'-'};
- POS.forEach(function(p){var x=c.pos[p];par.push(PN[p]+(x.S==null?biText(' 无法估算',' cannot estimate'):en?' '+surplusDeficitEn(x.S)+' '+format2(Math.abs(x.S))+' h':surplusDeficitWord(x.S)+format2(Math.abs(x.S))))});
+ POS.forEach(function(p){var x=c.pos[p];par.push(PN[p]+(x.cleared?biText(' 已清完',' cleared'):x.S==null?biText(' 无法估算',' cannot estimate'):en?' '+surplusDeficitEn(x.S)+' '+format2(Math.abs(x.S))+' h':surplusDeficitWord(x.S)+format2(Math.abs(x.S))))});
  var assess=en?RN[c.risk][1]+' risk. All depts: '+(c.force?'cannot estimate (a dept has 0 people)':surplusDeficitEn(c.sum)+' '+format2(Math.abs(c.sum))+' labor hours')+' ('+par.join('; ')+')'
   :RN[c.risk][0]+'风险，三岗位合计'+(c.force?'无法估算（有岗位人数为0）':surplusDeficitWord(c.sum)+format2(Math.abs(c.sum))+'工时')+'（'+par.join('；')+'）';
  var def=[],sur=[];
  POS.forEach(function(p){var x=c.pos[p];if(x.S==null)def.push({p:p,h:0,need:null});else if(x.S<-0.05){var th=x.tgt==null?0:(x.tgt-c.now)/60;def.push({p:p,h:-x.S,need:th>0?Math.ceil(-x.S/th):null})}else if(x.S>0.05)sur.push({p:p,h:x.S})});
  var adv;
- if(!def.length)adv=biText('各岗位均有盈余，暂无需抽调，保持现有人手并持续观察；','No dept is short; keep the current staffing and keep watching. ');
+ if(!def.length&&POS.every(function(p){return c.pos[p].cleared}))adv=biText('各岗位均已清完，无需补人或抽调；','All depts are cleared; no extra people or transfers needed. ');
+ else if(!def.length&&POS.some(function(p){return c.pos[p].cleared}))adv=biText('已清完的岗位：'+POS.filter(function(p){return c.pos[p].cleared}).map(function(p){return PN[p]}).join('、')+'；各岗位均无亏损，暂无需补人；','Cleared: '+POS.filter(function(p){return c.pos[p].cleared}).map(function(p){return PN[p]}).join(', ')+'. No dept is short; no extra people needed. ');
+ else if(!def.length)adv=biText('各岗位均有盈余，暂无需抽调，保持现有人手并持续观察；','No dept is short; keep the current staffing and keep watching. ');
  else if(en){
   adv=def.map(function(d){return d.need==null?PN[d.p]+' has no usable people or time, add people first':PN[d.p]+' is short about '+format2(d.h)+' h, needs about '+d.need+' more'}).join('; ');
   adv+=sur.length?'. Can move people from '+sur.map(function(s){return PN[s.p]+' (surplus about '+format2(s.h)+' h)'}).join(', ')+'; ask for outside support for the rest. ':'. No dept has a surplus; ask for outside support. ';
@@ -3216,6 +3220,11 @@ function deptLines(c,p){
   var why=x.pend?(isNum(x.rem)&&isNum(x.n)&&x.ppo==null&&p!=='ship'?biText('缺件/单比','pcs/order missing'):biText('待拉数','waiting for data')):biText('无法估算：','cannot estimate: ')+(post&&x.need==null?biText('单效为0','rate is 0'):biText('人数为0','0 people'));
   L.push(biText('- 预计所需： - 小时（'+why+'）','- Time needed: - h ('+why+')'));L.push(biText('- 盈余/亏损时长： - 小时（总盈余/亏损 - 工时）','- Surplus/short: - h (total - labor hours)'));
  }else{
+  if(x.cleared){
+   L.push(biText('- 预计所需： 0.00 小时（已清完）','- Time needed: 0.00 h (cleared)'));
+   L.push(biText('- 已清完：盈余 0 工时','- Cleared: surplus 0 labor hours'));
+   return L;
+  }
   var w=surplusDeficitWord(x.delta);
   L.push(en?'- Time needed: '+format2(x.T)+' h (done about '+minutesToHm(x.fin)+')':'- 预计所需： '+format2(x.T)+' 小时（预计 '+minutesToHm(x.fin)+' 完成）');
   L.push(en?'- '+(x.delta>=0?'Surplus':'Short')+': '+format2(Math.abs(x.delta))+' h (total '+format2(Math.abs(x.S))+' labor hours)':'- '+w+'时长： '+format2(Math.abs(x.delta))+' 小时（总'+w+' '+format2(Math.abs(x.S))+' 工时）');
@@ -3226,6 +3235,7 @@ function deptRiskLabel(x){if(x.pend)return biText('待拉数','Waiting for data'
 function deptAdvice(c,p){
  var x=c.pos[p],n=PN[p],end=LEAD_END();
  if(x.pend)return biText(n+' 数据待拉数（人数、剩余单量'+(p==='ship'?'':'或件/单比')+'缺失），补全后自动评估；',n+' data is missing (people, remaining orders'+(p==='ship'?'':' or pcs/order')+'); assessed once filled in. ')+end;
+ if(x.cleared)return biText(n+' 已清完，无需补人；',n+' is cleared; no extra people needed. ');
  if(x.S==null){var r0=x.parts&&x.need==null;return biText(n+' 无法估算（'+(r0?'单效为0':'人数为0')+'），需先确认人手与单效；',n+' cannot be estimated ('+(r0?'rate is 0':'0 people')+'); check people and rate first. ')+end}
  if(x.S<-0.05){var th=x.tgt==null?0:(x.tgt-c.now)/60,need=th>0?Math.ceil(-x.S/th):null;return biText(n+' 亏损约 '+format2(-x.S)+' 工时'+(need!=null?'，约需补 '+need+' 人':'，已过目标时间，需先补人')+'；',n+' is short about '+format2(-x.S)+' h'+(need!=null?', needs about '+need+' more':', the target time has passed, add people first')+'. ')+end}
  if(x.S>0.05)return biText(n+' 盈余约 '+format2(x.S)+' 工时，可支援其他岗位；',n+' has about '+format2(x.S)+' h surplus and can support other depts. ')+end;
@@ -3250,6 +3260,11 @@ function deptBriefText(p){
   L.push(biText('剩余件量：'+formatInt(remainingPcs)+' 件','Remaining pieces: '+formatInt(remainingPcs)+' pcs'));
  }
  var fin=x.T!=null&&x.fin!=null?minutesToHm(x.fin):'-';
+ if(x.cleared){
+  L.push(biText('预计结束：已清完','ETA: cleared'));
+  L.push(biText('盈余时长：总盈余 0 工时','Surplus: total 0 labor hours'));
+  return L.join('\n');
+ }
  L.push(biText('预计结束：'+fin+' 完成','ETA: '+fin));
  L.push(biText('盈余时长：总盈余 '+format2(x.S)+' 工时','Surplus: total '+format2(x.S)+' labor hours'));
  return L.join('\n');
@@ -3301,11 +3316,11 @@ function riskBriefText(){
  var L=[en?'[MCO1 Day Risk Assessment]':'【MCO1出库白班风险评估】',(en?'Time: ':'【时间】：')+dots(selDate)+' '+effectiveValue('noon.now')];
  ['pick','pack'].forEach(function(p){
   var x=c.pos[p],fin=x.fin!=null?minutesToHm(x.fin):'-';
-  L.push(PN[p]+(en?': ':'：')+briefRem(x,p)+(en?(', ETA '+fin):('，预计 '+fin+' 完成')));
+  L.push(PN[p]+(en?': ':'：')+briefRem(x,p)+(x.cleared?(en?', cleared':'，已清完'):(en?(', ETA '+fin):('，预计 '+fin+' 完成'))));
  });
  var sh=c.pos.ship,rk=shipVsPackRisk(c),sep=en?': ':( '：');
  var line='Shipping'+sep+briefRem(sh,'ship');
- if(isNum(sh.rem))line+=(en?', ':'，')+(rk==null?'-':(rk?(en?'At Risk':'有风险'):(en?'No Risk':'无风险')));
+ if(isNum(sh.rem))line+=(en?', ':'，')+(sh.cleared?(en?'Cleared':'已清完'):rk==null?'-':(rk?(en?'At Risk':'有风险'):(en?'No Risk':'无风险')));
  L.push(line);
  return L.join('\n');
 }
@@ -3482,7 +3497,7 @@ function renderOverview(){
    +'<div class="rpt-meta" style="margin:0 0 4px">'+biText('现场总人数 ','On site ')+'<b>'+formatInt(rc.M)+'</b> = OB '+formatInt(rc.OB)+' + IB '+formatInt(rc.IB)+' + INV '+formatInt(rc.INV)+'</div>'
    +'<div class="rpt-ovr">'+POS.map(function(p){
     var x=rc.pos[p],lv=deptRiskLevel(x),cls=x.pend?'pos-pend':x.S==null?'pos-loss':(x.S>=0?'pos-surplus':'pos-loss');
-    return '<div class="rpt-pos rpt-go '+lv+' '+cls+'"'+goAttr(['noon',p])+'><span class="n">'+PN[p]+' '+rbadge(lv)+'</span><span class="v">'+(x.S==null?'-':signed(x.S))+'</span>'
+    return '<div class="rpt-pos rpt-go '+lv+' '+cls+'"'+goAttr(['noon',p])+'><span class="n">'+PN[p]+' '+rbadge(lv)+'</span><span class="v">'+(x.cleared?biText('已清完','Cleared'):x.S==null?'-':signed(x.S))+'</span>'
      +'<span class="s">'+formatInt(x.n)+biText(' 人',' ppl')+' ('+escapeHtml(hcText(x.hc))+') · '+biText('剩余 ','left ')+formatInt(x.rem)+biText(' 单',' orders')+'</span></div>';
    }).join('')+'</div></section>';
   h+='<section class="rpt-card"><div class="rpt-ch"><h3>'+biText('白班开班出勤（实到/应到）','Day opening attendance (present/due)')+'</h3></div><div class="rpt-mini">'
@@ -3725,7 +3740,7 @@ function riskSubTabs(c){
  h+='<button class="rpt-dp'+(sOn?' on':'')+'" role="tab" aria-selected="'+sOn+'" data-act="nsub" data-s="sum"><span class="t"><i class="dt lv-'+c.risk+'"></i>'+(sAdj?'<em class="am" title="'+biText('有人工调整','manually adjusted')+'">✎</em>':'')+'<b>'+biText('汇总','Summary')+'</b></span><small>'+(c.na?'-':biText('合计 ','Σ ')+signed(c.sum))+'</small></button>';
  POS.forEach(function(p){
   var x=c.pos[p],on=nsub===p,ad=deptKeys(p).some(isAdj);
-  h+='<button class="rpt-dp'+(on?' on':'')+'" role="tab" aria-selected="'+on+'" data-act="nsub" data-s="'+p+'"><span class="t"><i class="dt lv-'+deptRiskLevel(x)+'"></i><b>'+PN[p]+'</b></span><small>'+(formatInt(x.n)+biText('人','p')+' · '+signed(x.delta))+'</small></button>';
+  h+='<button class="rpt-dp'+(on?' on':'')+'" role="tab" aria-selected="'+on+'" data-act="nsub" data-s="'+p+'"><span class="t"><i class="dt lv-'+deptRiskLevel(x)+'"></i><b>'+PN[p]+'</b></span><small>'+(formatInt(x.n)+biText('人','p')+' · '+(x.cleared?biText('已清完','Cleared'):signed(x.delta)))+'</small></button>';
  });
  return h+'</div>';
 }
@@ -3764,10 +3779,10 @@ function floorAdviceApply(){
 function deptSumCards(c){
  return '<div class="rpt-pos3 rpt-sumc">'+POS.map(function(p){
   var x=c.pos[p],lv=deptRiskLevel(x),cls=x.pend?'pos-pend':x.S==null?'pos-loss':(x.S>=0?'pos-surplus':'pos-loss'),ad=deptKeys(p).some(isAdj);
-  return '<button type="button" class="rpt-pos '+lv+' '+cls+'" data-act="nsub" data-s="'+p+'"><h4><span>'+PN[p]+'</span><span>'+(x.S==null?(x.pend?biText('待拉数','Pending'):'-'):(x.S>=0?'● ':'▲ ')+(x.S>=0?biText('盈余','surplus'):biText('亏损','deficit')))+'</span></h4>'
-  +'<div class="v">'+signed(x.S)+'</div>'/* T-104: 风险评估汇总 三岗卡片大字 = 总盈亏工时 (person-hours S), 预计完成 stays in subtitle */
+  return '<button type="button" class="rpt-pos '+lv+' '+cls+'" data-act="nsub" data-s="'+p+'"><h4><span>'+PN[p]+'</span><span>'+(x.cleared?biText('● 已清完','● Cleared'):x.S==null?(x.pend?biText('待拉数','Pending'):'-'):(x.S>=0?'● ':'▲ ')+(x.S>=0?biText('盈余','surplus'):biText('亏损','deficit')))+'</span></h4>'
+  +'<div class="v">'+(x.cleared?'0.0h':signed(x.S))+'</div>'/* T-104: 风险评估汇总 三岗卡片大字 = 总盈亏工时 (person-hours S), 预计完成 stays in subtitle */
   +'<div class="s">'+escapeHtml(hcText(x.hc))+' = <b>'+formatInt(x.n)+biText(' 人',' ppl')+'</b>'+'</div>'
-  +'<div class="s">'+(x.mode==='pre'?biText('预测剩余 ','Pred. left '):biText('实时剩余 ','Live left '))+(x.unitsMode?formatInt(x.pcs)+biText(' 件',' pcs'):formatInt(x.rem)+biText(' 单',' orders')+(p==='ship'?'':(x.parts?'':' ≈ '+formatInt(x.pcs)+biText(' 件',' pcs'))))+biText(' · 预计完成 ',' · ETA ')+(x.fin!=null?minutesToHm(x.fin):'-')+'</div>'
+  +'<div class="s">'+(x.mode==='pre'?biText('预测剩余 ','Pred. left '):biText('实时剩余 ','Live left '))+(x.unitsMode?formatInt(x.pcs)+biText(' 件',' pcs'):formatInt(x.rem)+biText(' 单',' orders')+(p==='ship'?'':(x.parts?'':' ≈ '+formatInt(x.pcs)+biText(' 件',' pcs'))))+biText(' · 预计完成 ',' · ETA ')+(x.cleared?biText('已清完','Cleared'):x.fin!=null?minutesToHm(x.fin):'-')+'</div>'
   +(x.S<0?'<div class="s"><b style="color:var(--rd)">'+(function(k){return k==null?biText('已过目标时间 '+minutesToHm(x.tgt),'Past target '+minutesToHm(x.tgt)):biText('还缺 '+k+' 人',k+' more needed')})(peopleShort(x,c.now))+'</b></div>':'')+'<div class="go">'+biText('编辑本岗 →','Edit →')+'</div></button>';
  }).join('')+'</div>';
 }
@@ -3784,9 +3799,9 @@ function renderRiskDept(p,c){
  if(x.T==null&&x.S==null)h+='<div class="rpt-meta" style="margin:4px 0">'+(x.pend?biText('待拉数 · 补全人数、剩余单量'+(p==='ship'?'':'与件/单比')+'后自动计算','Pending · fill in headcount, remaining orders'+(p==='ship'?'':' and pcs/order')+' to calculate'):biText('无法估算（人数或单效为 0）','Cannot estimate (headcount or rate is 0)'))+'</div>';
  else h+='<div class="rpt-kps">'
   +kpiCard(biText('预计所需','Needed'),x.T==null?'-':format2(x.T)+'h',[],biText('人数 '+formatInt(x.n),formatInt(x.n)+' people'))
-  +kpiCard(biText('预计完成','ETA'),x.fin==null?'-':minutesToHm(x.fin),[],biText('目标 ','target ')+(x.tgt==null?'-':minutesToHm(x.tgt)))
-  +kpiCard(x.delta==null?biText('盈余/亏损','Surplus/deficit'):biText(surplusDeficitWord(x.delta)+'时长',x.delta>=0?'Surplus':'Deficit'),signed(x.delta),[],biText('小时','hours'))
-  +kpiCard(biText('总盈余/亏损','Total'),signed(x.S).replace('h',''),[],biText('工时','person-hours'))+'</div>';
+  +kpiCard(biText('预计完成','ETA'),x.cleared?biText('已清完','Cleared'):x.fin==null?'-':minutesToHm(x.fin),[],biText('目标 ','target ')+(x.tgt==null?'-':minutesToHm(x.tgt)))
+  +kpiCard(x.delta==null?biText('盈余/亏损','Surplus/deficit'):biText(surplusDeficitWord(x.delta)+'时长',x.delta>=0?'Surplus':'Deficit'),x.cleared?'0.0h':signed(x.delta),[],biText('小时','hours'))
+  +kpiCard(biText('总盈余/亏损','Total'),x.cleared?'0.0':signed(x.S).replace('h',''),[],biText('工时','person-hours'))+'</div>';
  h+='<details class="rpt-g" data-g="deptCopy_'+p+'"'+(gopen['deptCopy_'+p]?' open':'')+'><summary>📋 '+biText('单岗风险报告预览与复制','Single-dept report & copy')+'</summary><div class="rpt-gb">'
   +'<div class="rpt-dact" style="margin-bottom:8px"><button class="rpt-copy" data-act="copyDept" data-p="'+p+'">📋 '+biText('复制本岗风险报告','Copy dept risk report')+'</button>'+(ad?'<button class="rpt-btn" data-act="resetDept" data-p="'+p+'">↺ '+biText('还原本岗','Reset this dept')+'</button>':'')+'</div>'
   +deptPreBlock(p)+'</div></details></section>';
